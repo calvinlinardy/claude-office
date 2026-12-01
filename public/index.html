@@ -735,13 +735,21 @@ function nearestInteractable() {
     const d = Math.hypot(it.x - player.x, (it.y - player.y) * 1.2); if (d < bd) { bd = d; best = it; } }
   return best;
 }
+// after sitting (or any odd spot), step to the closest place you can actually walk from
+function unstick() {
+  if (canStand(player.x, player.y)) return;
+  for (let r = 2; r <= 40; r += 2) for (let a = 0; a < 16; a++) {
+    const x = player.x + Math.cos(a / 8 * Math.PI) * r, y = player.y + Math.sin(a / 8 * Math.PI) * r;
+    if (canStand(x, y)) { player.x = x; player.y = y; return; }
+  }
+}
 function canStand(x, y) { return freeAt(x - 4, y) && freeAt(x + 4, y) && freeAt(x, y - 2); }
 function stepPlayer(dt, now) {
   // walking away from someone you were talking to lets them get back to it (the panel stays open)
   if (dialog && dialog.wid) { const w = workerById(dialog.wid); if (w && w.paused && Math.hypot(w.x - player.x, w.y - player.y) > 44) w.paused = false; }
   let dx = 0, dy = 0;
   if (player.seat) {
-    if (['a', 'd', 'w', 's', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].some(k => keys.has(k))) { player.seat = null; player.y += 14; }
+    if (['a', 'd', 'w', 's', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].some(k => keys.has(k))) { player.seat = null; unstick(); }
     else { player.moving = false; return; }
   }
   if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
