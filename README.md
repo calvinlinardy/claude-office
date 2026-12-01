@@ -10,7 +10,7 @@ Every active session is a worker. Walk around as the boss, see who's busy, who's
 ![Node 18+](https://img.shields.io/badge/node-18%2B-6fd39a?style=flat-square&logo=node.js&logoColor=white)
 ![No dependencies](https://img.shields.io/badge/dependencies-0-93a6cc?style=flat-square)
 
-<img src="docs/screenshots/office-day.png" alt="The office during the day: CEO office, Executive Suite, Break Room and Annex with workers" width="100%">
+<img src="docs/screenshots/office-day.png" alt="The office during the day: CEO office, Executive Suite, Break Room and Meeting Room with workers" width="100%">
 
 <sub>Unofficial fan project. Not affiliated with or endorsed by Anthropic.</sub>
 
@@ -20,7 +20,7 @@ Every active session is a worker. Walk around as the boss, see who's busy, who's
 
 ## Why
 
-When you run several Claude Code sessions across machines, it's easy to lose track of which one finished, which one is waiting on a question, and which one is stuck on a permission prompt. Claude Office turns that into something you can see at a glance: an office where your sessions are people.
+When you run several Claude Code sessions at once, it's easy to lose track of which one finished, which one is waiting on a question, and which one is stuck on a permission prompt. Claude Office turns that into something you can see at a glance: an office where your sessions are people.
 
 ## Features
 
@@ -29,7 +29,7 @@ When you run several Claude Code sessions across machines, it's easy to lose tra
 <td width="50%" valign="top">
 
 ### 🧑‍💼 Sessions become workers
-Each active Claude Code session gets a desk and a name tag. Working sessions type at their desk; idle ones grab coffee, play ping-pong or nap in the break room. Closed sessions walk out.
+Each active Claude Code session on your Mac gets a name tag and a desk anywhere in the office: the Executive Suite or the Meeting Room. Working sessions type at their desk; idle ones grab coffee, play ping-pong or nap in the break room. Closed sessions walk out.
 
 ### 🚦 Urgency you can see
 | | Meaning |
@@ -72,7 +72,6 @@ Click a worker (or press **E** next to them) to see the session, the latest conv
 ```bash
 git clone https://github.com/calvinlinardy/claude-office.git
 cd claude-office
-python3 tools/setup_assets.py ~/Downloads/coppercrumb_cozy_office_workplace_v1.0.zip   # see "Art" below
 npm start
 ```
 
@@ -84,9 +83,7 @@ Then open **<http://127.0.0.1:4777>**. Add `?demo` to the URL to see the office 
 |---|---|
 | **macOS** with [iTerm2](https://iterm2.com) | replies and "Open terminal" use iTerm2 AppleScript |
 | **Node.js 18+** | no npm packages needed |
-| **Python 3** + Pillow | one-time asset setup (`pip3 install pillow`) |
 | **Claude Code** | expected at `~/.local/bin/claude`, or set `CLAUDE_BIN` |
-| **Cozy Office & Workplace** pixel-art pack | by Coppercrumb Studio, paid (see below) |
 
 ### Controls
 
@@ -103,37 +100,52 @@ Then open **<http://127.0.0.1:4777>**. Add `?demo` to the URL to see the office 
 flowchart LR
   A["claude agents --json<br/>(every 3s)"] --> S[server.js]
   T["Session transcripts<br/>~/.claude/projects"] --> S
-  H["Hooks on other machines<br/>POST /api/signal"] -. Tailscale .-> S
-  R["Receptionist session<br/>ListAgents"] -.-> S
   S --> UI["Browser<br/>127.0.0.1:4777"]
   UI -- "reply" --> I["iTerm2 tab<br/>(AppleScript)"]
 ```
 
-- **Sessions on this Mac** come from `claude agents --json`, with titles and conversations read from the local transcripts.
-- **Sessions on other machines** can come from two places:
-  1. **Hooks (recommended, no token cost).** Point Claude Code hooks on the other machine at `POST /api/signal` with the header `X-Office-Key` (the key is created in `data/signal_key.txt`). The server also listens on the Mac's [Tailscale](https://tailscale.com) address for signals only, so this works across networks.
-  2. **Receptionist.** A Claude Code session with Remote Control on runs `ListAgents` and pipes the rows into `python3 update_remote.py`. This works without setup but costs a Claude turn per refresh.
+- The server lists the Claude Code sessions running on this Mac with `claude agents --json`, and reads each session's title and conversation from its local transcript.
+- Background sessions and sessions with no real conversation yet are left out.
+- Replies are typed into the session's own iTerm2 tab, exactly as if you typed them.
+- Nothing leaves your machine, and no Claude tokens are used: the office only reads what Claude Code already writes to disk.
+
+> **Scope:** Claude Office shows the sessions on the machine it runs on. Sessions on other computers or in Remote Control aren't shown, since there's no public API for them.
 
 ## Privacy and security
 
-- The office UI binds to `127.0.0.1` only, checks the `Host` header and requires a random per-run token, so other websites can't call it.
-- The Tailscale listener serves `/api/signal` only, and only with the secret key.
-- Session data, keys and state live in `data/`, which is git-ignored.
+- The server binds to `127.0.0.1` only, checks the `Host` header and requires a random per-run token, so other websites can't call it.
+- It makes no network requests of its own.
 
-## Art
+## Art and credits
 
-The pixel art is **not included** in this repository. It comes from the **Cozy Office & Workplace** pack by **Coppercrumb Studio**, whose licence allows using it in your own projects but not sharing the loose files. Buy the pack, then run `tools/setup_assets.py` with the zip. The script installs the sprites and builds the custom CEO suite, the boss character and the night-time windows.
+Pixel art: **Cozy Office & Workplace by Coppercrumb Studio.** Thank you!
+
+The art used by the app ships as a single packed sprite atlas (`public/atlas/`), as part of this project, under Coppercrumb Studio's licence. It is **not** covered by the MIT licence, and it isn't offered as an asset pack: please don't extract it for other projects. If you'd like the art for your own work, buy the pack from Coppercrumb Studio.
+
+<details>
+<summary>Maintainers: rebuilding the atlas from the pack</summary>
+
+```bash
+pip3 install pillow
+python3 tools/setup_assets.py ~/Downloads/coppercrumb_cozy_office_workplace_v1.0.zip   # unpacks into public/assets (git-ignored)
+python3 tools/build_atlas.py                                                            # packs what the app uses into public/atlas
+```
+
+`setup_assets.py` also builds the custom CEO suite, the boss character and the night-time windows (`tools/build_ceo.py`).
+</details>
 
 ## Project layout
 
 ```
-server.js               local server: roster, transcripts, iTerm2 bridge, signals
-public/index.html       the whole game: rendering, pathfinding, worker behaviour, UI
-tools/setup_assets.py   installs the art from your copy of the pack
-tools/build_ceo.py      builds the CEO suite, night windows and lighting
-update_remote.py        receptionist helper for sessions on other machines
+server.js                 local server: session roster, transcripts, iTerm2 bridge
+public/index.html         the whole game: rendering, pathfinding, worker behaviour, UI
+public/atlas/             packed sprite atlas + room layouts
+tools/build_atlas.py      packs the sprites the app uses into the atlas
+tools/setup_assets.py     unpacks the purchased pack (maintainers only)
+tools/build_ceo.py        builds the CEO suite, night windows and lighting
+tools/frame_screenshot.py frames README screenshots
 ```
 
 ## Licence
 
-Code is released under the [MIT licence](LICENSE). The art belongs to Coppercrumb Studio and is not covered by it.
+Code is released under the [MIT licence](LICENSE). The pixel art belongs to Coppercrumb Studio and is included under their licence, not the MIT licence.

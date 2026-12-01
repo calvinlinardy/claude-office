@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Install the pixel-art assets from your own copy of the Coppercrumb "Cozy Office & Workplace" pack.
+"""Unpack the Coppercrumb "Cozy Office & Workplace" pack into public/assets (git-ignored). Maintainers only.
 
-The art is a paid pack and its licence doesn't allow sharing the loose files, so it is not in this repo.
-Buy it, then run:
+The app itself loads the packed atlas in public/atlas, so you only need this to rebuild that atlas:
 
     python3 tools/setup_assets.py ~/Downloads/coppercrumb_cozy_office_workplace_v1.0.zip
+    python3 tools/build_atlas.py
 
 (or point it at the already-extracted folder). Needs Pillow: pip3 install pillow
 """

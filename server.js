@@ -12,17 +12,11 @@ const HOST = '127.0.0.1';
 const HOME = os.homedir();
 const CLAUDE_DIR = path.join(HOME, '.claude');
 const CLAUDE_BIN = process.env.CLAUDE_BIN || path.join(HOME, '.local/bin/claude');
-const DATA = path.join(__dirname, 'data');
-fs.mkdirSync(DATA, { recursive: true });
 const PUBLIC = path.join(__dirname, 'public');
 // Random per-run token: stops other websites in your browser from calling this server.
 const TOKEN = crypto.randomBytes(16).toString('hex');
 
 // ---------- helpers ----------
-const readJSON = (file, fallback) => {
-  try { return JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8')); } catch { return fallback; }
-};
-const writeJSON = (file, obj) => fs.writeFileSync(path.join(DATA, file), JSON.stringify(obj, null, 2));
 const run = (cmd, args, timeout = 8000) => new Promise((resolve) => {
   execFile(cmd, args, { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) =>
     resolve({ err, out: String(stdout || '').trim(), errOut: String(stderr || '').trim() }));
@@ -159,64 +153,8 @@ function transcript(file, limit = 80) {
   return out.slice(-limit);
 }
 
-// ---------- signals from Claude Code hooks (other machines, over Tailscale) ----------
-// Each hook POSTs its own JSON (session_id, hook_event_name, cwd, prompt, ...) to /api/signal.
-// No tokens, nothing running: a session reports when it starts work, finishes, needs you or closes.
-const SIGNAL_KEY = (() => {
-  const f = path.join(DATA, 'signal_key.txt');
-  try { return fs.readFileSync(f, 'utf8').trim(); } catch {}
-  const k = crypto.randomBytes(18).toString('base64url'); fs.writeFileSync(f, k + '\n', { mode: 0o600 }); return k;
-})();
-const SIGNAL_TTL = 24 * 3600e3;          // no word from a session for a day = assume it's gone
-let signals = readJSON('signals.json', { sessions: {} });
-let signalsDirty = false;
-setInterval(() => { if (signalsDirty) { writeJSON('signals.json', signals); signalsDirty = false; } }, 2000);
-const clip = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
-
-function onSignal(b, device) {
-  const id = String(b.session_id || '').slice(0, 80); if (!/^[\w-]{8,}$/.test(id)) return 'no session_id';
-  const ev = String(b.hook_event_name || '');
-  if (ev === 'SessionEnd') { delete signals.sessions[id]; signalsDirty = true; return 'ok'; }
-  const s = signals.sessions[id] || (signals.sessions[id] = { device, status: 'idle', prompts: 0, startedAt: Date.now() });
-  s.device = device; s.cwd = b.cwd || s.cwd; s.updatedAt = Date.now();
-  if (b.session_title) s.title = clip(b.session_title, 80);
-  if (ev === 'UserPromptSubmit') {
-    s.status = 'working'; s.prompts++; s.lastPrompt = clip(stripNoise(b.prompt), 300);
-    if (!s.firstPrompt) s.firstPrompt = s.lastPrompt;
-  } else if (ev === 'Stop') {
-    s.status = 'idle'; s.replyAt = Date.now();
-    s.replyQ = b.last_assistant_message ? asksQuestion(b.last_assistant_message) : false;
-    if (b.last_assistant_message) s.lastReply = clip(b.last_assistant_message, 600);
-  } else if (ev === 'Notification') {
-    const kind = String(b.notification_type || '') + ' ' + String(b.message || '');
-    if (/permission|approv|allow/i.test(kind)) s.status = 'blocked';      // "waiting for your input" is just idle
-  } else if (ev === 'PostToolUse' || ev === 'PreToolUse') {
-    if (s.status === 'blocked') s.status = 'working';
-  }
-  signalsDirty = true;
-  return 'ok';
-}
-function signalWorkers() {
-  const out = [], now = Date.now();
-  for (const [id, s] of Object.entries(signals.sessions)) {
-    if (now - (s.updatedAt || 0) > SIGNAL_TTL) { delete signals.sessions[id]; signalsDirty = true; continue; }
-    if (!s.prompts) continue;                                   // opened but never used
-    const folder = s.cwd ? String(s.cwd).split(/[\\/]/).filter(Boolean).pop() : '';
-    out.push({
-      id: 'hook:' + id, where: 'remote', room: 'Annex', kind: 'remote-control', via: 'signal',
-      name: s.title || clip(s.firstPrompt, 48) || folder || 'Session', handle: folder, folder,
-      status: s.status, rawStatus: s.status, startedAt: s.startedAt, sessionId: id,
-      replyAt: s.replyAt || 0, replyQ: !!s.replyQ, lastPrompt: s.lastPrompt || '', lastReply: s.lastReply || '',
-      signalAt: s.updatedAt, chat: false, webUrl: null,
-    });
-  }
-  return out;
-}
-
 function roster() {
-  const remote = readJSON('remote.json', { updatedAt: null, sessions: [] });
   const workers = [];
-  const localNames = new Set();
   for (const a of local.list) {
     if (a.kind !== 'interactive') continue;               // background sessions are hidden
     const meta = a.pid ? sessionMeta(a.pid) : {};
@@ -225,11 +163,10 @@ function roster() {
     if (!info.userMsgs) continue;                         // no real conversation yet
     const title = info.title;
     const derived = a.kind !== 'background' && (meta.nameSource === 'derived' || !meta.nameSource);
-    localNames.add(a.name);
     const raw = a.status || a.state || 'idle';
     workers.push({
       id: 'local:' + (a.sessionId || a.id),
-      where: 'local', room: 'Executive Suite',
+      where: 'local',
       name: derived && title ? title : (a.name || title || 'Session'),
       handle: a.name || a.id, kind: a.kind,
       status: normStatus(raw), rawStatus: raw,
@@ -240,27 +177,9 @@ function roster() {
       replyAt: info.replyAt || 0, replyQ: !!info.replyQ,
     });
   }
-  // once other machines send signals, those replace the receptionist's list
-  const sig = signalWorkers();
-  workers.push(...sig);
-  const useReceptionist = !Object.values(signals.sessions).some(s => Date.now() - (s.updatedAt || 0) < 7 * 86400e3);
-  for (const r of useReceptionist ? remote.sessions || [] : []) {
-    if (String(r.status).toLowerCase() === 'offline') continue;
-    if (localNames.has(r.name)) continue; // same session already seen locally
-    workers.push({
-      id: 'remote:' + (r.ref || r.name),
-      where: 'remote', room: 'Annex',
-      name: r.name, handle: r.ref || '', kind: 'remote-control',
-      status: normStatus(r.status), rawStatus: r.status,
-      webUrl: r.url || null, chat: false,
-    });
-  }
   return {
     workers,
     localUpdatedAt: local.at, localError: local.error,
-    remoteUpdatedAt: useReceptionist ? remote.updatedAt || null : Math.max(0, ...Object.values(signals.sessions).map(s => s.updatedAt || 0)) || null,
-    remoteSource: useReceptionist ? 'receptionist' : 'signals',
-    host: os.hostname().replace(/\.local$/, ''),
   };
 }
 
@@ -340,17 +259,7 @@ function readBody(req) {
   });
 }
 
-async function handleSignal(req, res) {
-  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-  const key = String(req.headers['x-office-key'] || '');
-  if (key.length !== SIGNAL_KEY.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(SIGNAL_KEY))) return send(res, 401, { error: 'bad key' });
-  const body = await readBody(req);
-  const device = String(req.headers['x-office-device'] || 'remote').replace(/[^\w-]/g, '').slice(0, 20) || 'remote';
-  return send(res, 200, { result: onSignal(body, device) });
-}
-
 const server = http.createServer(async (req, res) => {
-  if (req.url === '/api/signal') return handleSignal(req, res);       // key-protected, used by local hooks
   const hostOk = [`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host);
   if (!hostOk) return send(res, 403, { error: 'bad host' });
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -360,10 +269,10 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, html, 'text/html; charset=utf-8');
   }
 
-  if (req.method === 'GET' && url.pathname.startsWith('/assets/')) {
+  if (req.method === 'GET' && url.pathname.startsWith('/atlas/')) {
     const rel = decodeURIComponent(url.pathname.slice(1));
     const file = path.resolve(PUBLIC, rel);
-    if (!file.startsWith(path.join(PUBLIC, 'assets') + path.sep) || !/\.(png|json)$/.test(file) || !fs.existsSync(file))
+    if (!file.startsWith(path.join(PUBLIC, 'atlas') + path.sep) || !/\.(png|json)$/.test(file) || !fs.existsSync(file))
       return send(res, 404, { error: 'not found' });
     res.writeHead(200, { 'Content-Type': file.endsWith('.png') ? 'image/png' : 'application/json', 'Cache-Control': 'max-age=3600' });
     return fs.createReadStream(file).pipe(res);
@@ -429,24 +338,4 @@ server.listen(PORT, HOST, () => {
   console.log(`Claude Office running → http://${HOST}:${PORT}`);
 });
 
-// Tailscale: listen on this Mac's private 100.x address too, but ONLY for /api/signal (no office UI there).
-let tsServer = null, tsAddr = null;
-function tailscaleAddr() {
-  for (const list of Object.values(os.networkInterfaces())) for (const a of list || [])
-    if (a.family === 'IPv4' && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address)) return a.address;
-  return null;
-}
-function watchTailscale() {
-  const addr = tailscaleAddr();
-  if (addr === tsAddr) return;
-  if (tsServer) { tsServer.close(); tsServer = null; console.log('Tailscale listener closed'); }
-  tsAddr = addr;
-  if (!addr) return;
-  tsServer = http.createServer((req, res) => {
-    if (req.url === '/api/signal') return handleSignal(req, res).catch(e => send(res, 500, { error: String(e.message || e) }));
-    send(res, 404, { error: 'not found' });
-  });
-  tsServer.on('error', (e) => { console.log('Tailscale listener error:', e.message); tsServer = null; tsAddr = null; });
-  tsServer.listen(PORT, addr, () => console.log(`Signals from other machines → http://${addr}:${PORT}/api/signal`));
-}
-watchTailscale(); setInterval(watchTailscale, 30e3);
+

@@ -110,19 +110,18 @@ const api = (p, opt = {}) => DEMO ? demoApi(p, opt) : fetch(p, { ...opt, headers
   .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
 function demoApi(p, opt) {
   const now = Date.now(), m = 60e3;
-  const W = (id, where, name, status, extra = {}) => ({ id: (where === 'local' ? 'local:' : 'remote:') + id, where, room: where === 'local' ? 'Executive Suite' : 'Annex',
-    name, handle: id, kind: where === 'local' ? 'interactive' : 'remote-control', status, rawStatus: status, pid: where === 'local' ? 1000 + id.length : null,
-    sessionId: id, startedAt: now - 95 * m, chat: where === 'local', webUrl: null, replyAt: 0, replyQ: false, ...extra });
-  if (p.startsWith('/api/roster')) return Promise.resolve({ remoteUpdatedAt: now - 20e3, remoteSource: 'signals', workers: [
-    W('auth-refactor', 'local', 'Refactor auth middleware', 'working'),
-    W('release-notes', 'local', 'Write v2.4 release notes', 'idle', { replyAt: now - 6 * m, replyQ: true }),
-    W('ci-flakes', 'local', 'Fix flaky CI tests', 'blocked'),
-    W('landing-copy', 'local', 'Landing page copy', 'idle', { replyAt: now - 25 * m }),
-    W('pipeline', 'remote', 'Data pipeline backfill', 'working'),
-    W('onboarding', 'remote', 'Mobile onboarding flow', 'working'),
-    W('invoice', 'remote', 'Invoice PDF parser', 'idle', { replyAt: now - 40 * m }),
-    W('api-docs', 'remote', 'API docs cleanup', 'idle', { replyAt: now - 3 * 3600e3 }),
-    W('tokens', 'remote', 'Design tokens audit', 'working'),
+  const W = (id, name, status, extra = {}) => ({ id: 'local:' + id, where: 'local', name, handle: id, kind: 'interactive', status, rawStatus: status,
+    pid: 1000 + id.length, sessionId: id, startedAt: now - 95 * m, chat: true, webUrl: null, replyAt: 0, replyQ: false, ...extra });
+  if (p.startsWith('/api/roster')) return Promise.resolve({ workers: [
+    W('auth-refactor', 'Refactor auth middleware', 'working'),
+    W('release-notes', 'Write v2.4 release notes', 'idle', { replyAt: now - 6 * m, replyQ: true }),
+    W('ci-flakes', 'Fix flaky CI tests', 'blocked'),
+    W('landing-copy', 'Landing page copy', 'idle', { replyAt: now - 25 * m }),
+    W('pipeline', 'Data pipeline backfill', 'working'),
+    W('onboarding', 'Mobile onboarding flow', 'working'),
+    W('invoice', 'Invoice PDF parser', 'idle', { replyAt: now - 40 * m }),
+    W('api-docs', 'API docs cleanup', 'idle', { replyAt: now - 3 * 3600e3 }),
+    W('tokens', 'Design tokens audit', 'working'),
   ] });
   if (p.startsWith('/api/transcript')) return Promise.resolve({ messages: [
     { role: 'user', text: 'Can you draft the release notes for v2.4? Keep it short and friendly.' },
@@ -156,7 +155,7 @@ const ROOMS = [
   { key: 'ceo',   scene: 'ceo_suite',         label: 'CEO Office',      crop: 999 },
   { key: 'exec',  scene: 'open_office',       label: 'Executive Suite', crop: 136 },
   { key: 'break', scene: 'break_room',        label: 'Break Room',      crop: 304 },
-  { key: 'annex', scene: 'meeting_reception', label: 'Annex',           crop: 152 },
+  { key: 'annex', scene: 'meeting_reception', label: 'Meeting Room',    crop: 152 },
 ];
 const R = Object.fromEntries(ROOMS.map(r => [r.key, r]));
 const CONNECTORS = [];           // doorways, found automatically in buildWorld
@@ -201,10 +200,23 @@ const GREET = {
 const PASSING = ['Morning, boss!', 'Hey boss!', 'Looking sharp, boss.', 'Hi boss!', 'Boss 👋'];
 
 // ====================================================================== assets
-const IMG = {};
-const loadImg = src => IMG[src] || (IMG[src] = new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(src); i.src = src; }));
-const imgs = {}; // resolved
-async function img(src) { if (!imgs[src]) imgs[src] = await loadImg(src); return imgs[src]; }
+// All art comes from one sprite atlas (public/atlas). img('/assets/x/y.png') cuts that frame out once and caches it.
+let ATLAS = null;
+async function loadAtlas() {
+  const meta = await (await fetch('/atlas/office.json')).json();
+  const sheet = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('atlas image missing')); i.src = '/atlas/' + meta.image; });
+  ATLAS = { sheet, frames: meta.frames };
+}
+const imgs = {};
+async function img(src) {
+  if (imgs[src]) return imgs[src];
+  if (!ATLAS) await loadAtlas();
+  const f = ATLAS.frames[src.replace(/^\/assets\//, '')];
+  if (!f) throw new Error('not in atlas: ' + src);
+  const c = document.createElement('canvas'); c.width = f[2]; c.height = f[3];
+  c.getContext('2d').drawImage(ATLAS.sheet, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+  return imgs[src] = c;
+}
 
 let scenes = null;
 const items = [];           // world items {img, anim, x, y, w, h, sort}
@@ -225,7 +237,7 @@ let forceTime = null;   // 'day' | 'night' for testing
 const isNight = () => { if (forceTime) return forceTime === 'night'; const h = new Date().getHours(); return h < 6 || h >= 19; };   // your Mac's local time
 
 async function buildWorld() {
-  scenes = await (await fetch('/assets/scenes.json')).json();
+  scenes = await (await fetch('/atlas/scenes.json')).json();
   let cx = 0;
   for (const r of ROOMS) { const sc = scenes[r.scene]; r.fullW = sc.w; r.w = Math.min(r.crop, sc.w); r.h = sc.h; r.ox = cx; r.oy = 0; cx += r.w + GAP; }
   WW = cx - GAP; WH = Math.max(...ROOMS.map(r => r.h)); GW = Math.ceil(WW / CELL); GH = Math.ceil(WH / CELL);
@@ -366,10 +378,17 @@ function castFor(id) {
   for (let i = 0; i < CAST.length; i++) { const c = CAST[(start + i) % CAST.length]; if (!used.has(c)) return c; }
   return CAST[start];
 }
-const homeRoom = w => w.data.where === 'local' ? 'exec' : 'annex';
+// everyone shares the office: a worker's room is wherever their desk is
+const homeRoom = w => (w.seat && w.seat.room) || 'exec';
+const ROOM_NAME = { exec: 'Executive Suite', annex: 'Meeting Room', break: 'Break Room', ceo: 'CEO Office' };
 function claimSeat(w) {
-  const room = homeRoom(w), taken = new Set([...workers.values()].filter(o => o !== w && o.seat).map(o => o.seat));
-  return SEATS[room].find(s => !taken.has(s)) || { ...rand(SEATS[room]), stand: true };
+  const taken = new Set([...workers.values()].filter(o => o !== w && o.seat).map(o => o.seat));
+  // fill the emptier room first so people spread out, then a stable desk inside it
+  const rooms = ['exec', 'annex'].map(k => ({ k, free: SEATS[k].filter(s => !taken.has(s)), used: SEATS[k].filter(s => taken.has(s)).length / SEATS[k].length }))
+    .filter(r => r.free.length).sort((a, b) => a.used - b.used);
+  if (!rooms.length) { const all = [...SEATS.exec, ...SEATS.annex]; return { ...rand(all), stand: true }; }
+  const free = rooms[0].free;
+  return free[hash(w.id) % free.length];
 }
 function releaseSpot(w) { if (w.spot) { w.spot.by = null; w.spot = null; } }
 function pickSpot(w) {
@@ -451,9 +470,9 @@ function addPaper(w, kind, at) {
 // signed-off reports (kept across reloads): worker id -> reply time you signed
 let signed = {};
 try { if (!DEMO) signed = JSON.parse(localStorage.getItem('office.signed') || '{}'); } catch {}
-if (DEMO) signed = { 'remote:api-docs': Date.now() };
+if (DEMO) signed = { 'local:api-docs': Date.now() };
 const saveSigned = () => { if (DEMO) return; try { localStorage.setItem('office.signed', JSON.stringify(signed)); } catch {} };
-const replyAt = (w) => w.data.replyAt || w.localReply || 0;      // remote workers: when we saw them finish
+const replyAt = (w) => w.data.replyAt || 0;
 function mood(w) {
   const st = w.data.status;
   if (st === 'working') return 'working';
@@ -535,10 +554,6 @@ function syncRoster(d) {
       continue;
     }
     const before = w.data.status, beforeReply = w.data.replyAt; w.data = wd;
-    if (wd.where !== 'local') {                                       // remote: we only see status changes
-      if (wd.status === 'working') { w.localReply = 0; if (signed[w.id] != null) { delete signed[w.id]; saveSigned(); } }
-      if (before === 'working' && wd.status === 'idle') w.localReply = Date.now();
-    }
     syncPapers(w);
     if (hasReport(w) && replyAt(w) !== (beforeReply || 0) && wd.status === before && !papers.some(p => p.wid === w.id)) { w.justFinished = true; if (!w.paused) interrupt(w); }
     if (wd.status !== before) {
@@ -722,7 +737,7 @@ function drawText(t, near) {
   const now = performance.now();
   // room signs
   for (const r of ROOMS) {
-    const sub = r.key === 'exec' ? ' · this Mac' : r.key === 'annex' ? ' · other devices' : '';
+    const sub = '';
     pill((r.ox + 6) * px, (r.oy + 4) * px + Math.round(px * 8), r.label + sub, { left: true, bg: r.key === 'ceo' ? 'rgba(242,184,75,.92)' : 'rgba(14,12,20,.75)', fg: r.key === 'ceo' ? '#231806' : '#f1ece2', bold: true });
   }
   ctx.textAlign = 'left';
@@ -893,7 +908,7 @@ function openWorker(id, greet, via) {
   let line = rand(GREET[m] || GREET[wd.status] || GREET.idle).replace('{t}', task);
   if (via === 'phone') line = 'Boss! Thanks for picking up. ' + line.replace(/^.*?[!.]\s*/, '');
   if (greet) w.bubble = { text: line.length > 44 ? line.slice(0, line.indexOf(' ', 30) > 0 ? line.indexOf(' ', 30) : 40) + '…' : line, until: now + 3500 };
-  const room = wd.where === 'local' ? 'Executive Suite' : 'Annex';
+  const room = ROOM_NAME[homeRoom(w)];
   const sub = `<b>${esc(wd.name)}</b> · ${room} · <span class="st" style="color:${MOOD_COLOR[m]}">${MOOD_LABEL[m]}</span>${wd.startedAt ? ' · started ' + ago(wd.startedAt) : ''}`;
   if (wd.chat) {
     openShell({ w, name: esc(w.person), sub, greet: line }, '<div class="empty">Opening the conversation…</div>', { after: `
@@ -913,14 +928,6 @@ function openWorker(id, greet, via) {
     $('openTerm').onclick = () => api('/api/focus', { method: 'POST', body: JSON.stringify({ pid: wd.pid }) }).then(() => toast('Opened in iTerm')).catch(e => toast(e.message, true));
     loadChat(); chatTimer = setInterval(loadChat, 2500);
     cv.focus();
-  } else {
-    const recent = wd.lastPrompt || wd.lastReply
-      ? (wd.lastPrompt ? `<div class="m you">${esc(wd.lastPrompt)}</div>` : '') + (wd.lastReply ? `<div class="m claude"><div class="who">${esc(w.person)}</div>${md(wd.lastReply)}</div>` : '')
-        + `<p class="empty">To reply, open this session on the other machine or in the Claude app${wd.folder ? ` (folder <b>${esc(wd.folder)}</b>)` : ''}.</p>`
-      : `<p class="empty">Remote workers can’t chat from the office yet. Open this session in the Claude app or on claude.ai, and look for <b>${esc(wd.name)}</b>.</p>`;
-    openShell({ w, name: esc(w.person), sub, greet: line + ' I’m working from another machine, so you’ll need to open me in Claude.' },
-      recent,
-      { after: `<div class="actions">${signBtn(w)}<a class="btn primary" href="${esc(wd.webUrl || 'https://claude.ai/code')}" target="_blank" rel="noopener">Open on claude.ai</a></div>` });
   }
   bindSign(w);
 }
@@ -960,7 +967,7 @@ async function loadChat() {
 
 function rowHtml(w, extra) {
   return `<div class="row" data-wid="${esc(w.id)}"><span class="dot" style="background:${MOOD_COLOR[mood(w)]}"></span>
-    <span class="t"><b>${esc(w.person)}</b> <span class="s">${esc(short(w.data.name, 40))}</span></span><span class="s">${extra || (w.data.where === 'local' ? 'Executive Suite' : 'Annex')}</span></div>`;
+    <span class="t"><b>${esc(w.person)}</b> <span class="s">${esc(short(w.data.name, 40))}</span></span><span class="s">${extra || ROOM_NAME[homeRoom(w)]}</span></div>`;
 }
 function bindRows() { document.querySelectorAll('#dlg .row[data-wid]').forEach(r => r.onclick = () => openWorker(r.dataset.wid, false)); }
 function openDesk() {
@@ -971,10 +978,8 @@ function openDesk() {
   const list = sorted.map(p => { const w = workerById(p.wid); if (!w) return '';
     const sign = p.kind === 'request' ? '' : `<button class="sign mini" data-sign="${esc(w.id)}">✓ Sign</button>`;
     return rowHtml(w, KIND[p.kind] + ' · ' + ago(p.at)).replace(/<\/div>$/, sign + '</div>'); }).join('');
-  const fresh = data && data.remoteUpdatedAt;
   openShell({ name: 'Your desk', sub: 'CEO Office' },
-    `<div class="sec">Papers</div>${list ? `<div class="list">${list}</div>` : '<div class="empty">Nothing on your desk. Nice.</div>'}
-     <div class="sec">Office line</div><div class="empty">${data && data.remoteSource === 'signals' ? `Other devices report in by themselves. Last signal ${ago(fresh)}.` : `Other devices last checked ${ago(fresh)}. Ask the receptionist session to refresh it.`}</div>`,
+    `<div class="sec">Papers</div>${list ? `<div class="list">${list}</div>` : '<div class="empty">Nothing on your desk. Nice.</div>'}`,
     { after: papers.some(p => p.kind !== 'request') ? '<div class="actions"><button id="clearP">✓ Sign everything off</button></div>' : '' });
   bindRows();
   document.querySelectorAll('#dlg [data-sign]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const w = workerById(b.dataset.sign); if (w) signOff(w); openDesk(); });
@@ -993,9 +998,7 @@ function renderTop() {
   const ws = [...workers.values()].filter(w => !w.leaving), n = m => ws.filter(w => mood(w) === m).length;
   $('counts').innerHTML = `<span><b>${ws.length}</b> in the office</span>` + MOODS.filter(m => n(m))
     .map(m => `<span class="${n(m) && ['approval', 'question'].includes(m) ? 'hot' : ''}"><span class="dot" style="background:${MOOD_COLOR[m]}"></span><b>${n(m)}</b> ${MOOD_SHORT[m]}</span>`).join('');
-  const stale = !data.remoteUpdatedAt || Date.now() - data.remoteUpdatedAt > 15 * 60e3;
-  $('fresh').innerHTML = data.remoteSource === 'signals' ? `Other devices: last signal ${ago(data.remoteUpdatedAt)}`
-    : `Other devices: <span class="${stale ? 'stale' : ''}">checked ${ago(data.remoteUpdatedAt)}</span>`;
+  $('fresh').innerHTML = data.localError ? `<span class="stale">Can’t list sessions: ${esc(short(data.localError, 60))}</span>` : '';
 }
 async function poll() {
   try { data = await api('/api/roster'); syncRoster(data); renderTop(); }

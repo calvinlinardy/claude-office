@@ -1,8 +1,5 @@
-# Paid pixel-art pack: install your own copy with tools/setup_assets.py (its licence forbids sharing loose files)
+# Loose files from the paid pixel-art pack (only the packed atlas in public/atlas/ is shared)
 public/assets/
-
-# Your sessions, keys and runtime state
-data/
 
 node_modules/
 .DS_Store

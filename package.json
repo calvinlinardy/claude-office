@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "setup-assets": "python3 tools/setup_assets.py"
+    "build-atlas": "python3 tools/build_atlas.py"
   },
   "engines": { "node": ">=18" }
 }
