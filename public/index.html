@@ -104,8 +104,34 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#231806
 'use strict';
 // ====================================================================== basics
 const TOKEN = '__OFFICE_TOKEN__';
-const api = (p, opt = {}) => fetch(p, { ...opt, headers: { 'Content-Type': 'application/json', 'X-Office-Token': TOKEN } })
+// ?demo shows made-up sessions (for screenshots and trying the office without your real data)
+const DEMO = new URLSearchParams(location.search).has('demo');
+const api = (p, opt = {}) => DEMO ? demoApi(p, opt) : fetch(p, { ...opt, headers: { 'Content-Type': 'application/json', 'X-Office-Token': TOKEN } })
   .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+function demoApi(p, opt) {
+  const now = Date.now(), m = 60e3;
+  const W = (id, where, name, status, extra = {}) => ({ id: (where === 'local' ? 'local:' : 'remote:') + id, where, room: where === 'local' ? 'Executive Suite' : 'Annex',
+    name, handle: id, kind: where === 'local' ? 'interactive' : 'remote-control', status, rawStatus: status, pid: where === 'local' ? 1000 + id.length : null,
+    sessionId: id, startedAt: now - 95 * m, chat: where === 'local', webUrl: null, replyAt: 0, replyQ: false, ...extra });
+  if (p.startsWith('/api/roster')) return Promise.resolve({ remoteUpdatedAt: now - 20e3, remoteSource: 'signals', workers: [
+    W('auth-refactor', 'local', 'Refactor auth middleware', 'working'),
+    W('release-notes', 'local', 'Write v2.4 release notes', 'idle', { replyAt: now - 6 * m, replyQ: true }),
+    W('ci-flakes', 'local', 'Fix flaky CI tests', 'blocked'),
+    W('landing-copy', 'local', 'Landing page copy', 'idle', { replyAt: now - 25 * m }),
+    W('pipeline', 'remote', 'Data pipeline backfill', 'working'),
+    W('onboarding', 'remote', 'Mobile onboarding flow', 'working'),
+    W('invoice', 'remote', 'Invoice PDF parser', 'idle', { replyAt: now - 40 * m }),
+    W('api-docs', 'remote', 'API docs cleanup', 'idle', { replyAt: now - 3 * 3600e3 }),
+    W('tokens', 'remote', 'Design tokens audit', 'working'),
+  ] });
+  if (p.startsWith('/api/transcript')) return Promise.resolve({ messages: [
+    { role: 'user', text: 'Can you draft the release notes for v2.4? Keep it short and friendly.' },
+    { role: 'tool', text: 'Bash · git log v2.3..HEAD --oneline' }, { role: 'tool', text: 'Read · CHANGELOG.md' }, { role: 'tool', text: 'Grep · "BREAKING"' },
+    { role: 'claude', text: "Here's a first draft based on the 38 commits since v2.3:\n\n## What's new in 2.4\n- **Faster sync**: large projects load about 40% quicker.\n- **Dark mode** for the settings page.\n- **Bulk export** to CSV from any table.\n\n## Fixes\n- Login no longer loops after a password reset.\n- Timezones are respected in scheduled reports.\n\nOne thing to check: `#412` changes the default export format. **Should I call that out as a breaking change?**" },
+  ] });
+  if (p.startsWith('/api/send')) return Promise.resolve({ ok: true });
+  return Promise.reject(new Error('Not available in the demo'));
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ago = ms => { if (!ms) return 'never'; const s = Math.max(0, (Date.now() - ms) / 1000);
@@ -424,8 +450,9 @@ function addPaper(w, kind, at) {
 }
 // signed-off reports (kept across reloads): worker id -> reply time you signed
 let signed = {};
-try { signed = JSON.parse(localStorage.getItem('office.signed') || '{}'); } catch {}
-const saveSigned = () => { try { localStorage.setItem('office.signed', JSON.stringify(signed)); } catch {} };
+try { if (!DEMO) signed = JSON.parse(localStorage.getItem('office.signed') || '{}'); } catch {}
+if (DEMO) signed = { 'remote:api-docs': Date.now() };
+const saveSigned = () => { if (DEMO) return; try { localStorage.setItem('office.signed', JSON.stringify(signed)); } catch {} };
 const replyAt = (w) => w.data.replyAt || w.localReply || 0;      // remote workers: when we saw them finish
 function mood(w) {
   const st = w.data.status;
@@ -604,8 +631,9 @@ function draw(t) {
   const near = nearestInteractable();
   if (near) {
     const bob = Math.floor(t / 300) % 2;
-    c.fillStyle = '#0c0b10'; c.fillRect(near.x - 5, near.y - 49 + bob, 11, 11);
-    c.fillStyle = '#f2b84b'; c.fillRect(near.x - 4, near.y - 48 + bob, 9, 9);
+    const top = near.py ?? near.y - 49;          // objects can say where their prompt goes
+    c.fillStyle = '#0c0b10'; c.fillRect(near.x - 5, top + bob, 11, 11);
+    c.fillStyle = '#f2b84b'; c.fillRect(near.x - 4, top + 1 + bob, 9, 9);
   }
   // native-resolution text layer
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -712,7 +740,7 @@ function drawText(t, near) {
   if (papers.length) pill((CEO.deskPoint.x) * px, (CEO.deskPoint.y - 40) * px, `${papers.length} on your desk`, { bg: 'rgba(255,250,240,.95)', fg: '#2a2433', bold: true });
   if (near) {
     const label = near.label;
-    if (label) pill(near.x * px, (near.y - 52) * px, label, { bg: 'rgba(242,184,75,.95)', fg: '#231806', bold: true });
+    if (label) pill(near.x * px, ((near.py ?? near.y - 49) - 3) * px, label, { bg: 'rgba(242,184,75,.95)', fg: '#231806', bold: true });
   }
 }
 
@@ -723,7 +751,7 @@ function interactables() {
   out.push({ kind: 'desk', x: CEO.deskPoint.x, y: CEO.deskPoint.y, label: ringing ? 'E  Answer phone' : papers.length ? 'E  Read papers' : 'E  Your desk' });
   out.push({ kind: 'board', x: CEO.board.x, y: CEO.board.y, label: 'E  Status board on TV' });
   out.push({ kind: 'fridge', x: CEO.fridge.x, y: CEO.fridge.y, label: 'E  Grab a drink' });
-  out.push({ kind: 'aquarium', x: CEO.aquarium.x, y: CEO.aquarium.y, label: 'E  Feed the fish' });
+  out.push({ kind: 'aquarium', x: CEO.aquarium.x, y: CEO.aquarium.y, py: CEO.aquarium.y - 4, label: 'E  Feed the fish' });
   if (!player.seat) for (const st of CEO.sofa) out.push({ kind: 'sofa', seat: st, x: st.x, y: st.y, label: 'E  Sit on the sofa' });
   for (const p of COFFEE_POINTS) out.push({ kind: 'coffee', x: p.x, y: p.y, label: 'E  Coffee' });
   return out;
