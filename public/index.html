@@ -1,0 +1,994 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Office</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0f0e13; --bar:#17151d; --panel:#1d1a24; --panel2:#262230; --line:#3a3347; --text:#ece7dd; --muted:#a49cb0;
+  --accent:#f2b84b; --work:#6fd39a; --idle:#93a6cc; --block:#ffcf4a; --you:#2b3a58;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:10px 16px;background:var(--bar);border-bottom:1px solid var(--line)}
+.brand{font-family:'Pixelify Sans',sans-serif;font-weight:700;font-size:22px;color:var(--accent);letter-spacing:.5px}
+.counts{display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;color:var(--muted)}
+.counts b{color:var(--text);font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.right{margin-left:auto;display:flex;gap:18px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+.keys kbd{font-family:Inter;font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--text);background:var(--panel2)}
+.stale{color:var(--block)}
+#stage{flex:1;min-height:0;display:flex;gap:14px;padding:12px 16px}
+#stage.narrow{flex-direction:column}
+#wrap{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}
+canvas{display:block;image-rendering:pixelated;margin:0 auto;border-radius:4px;outline:none}
+/* dialogue box */
+.dlg{position:relative;width:clamp(340px,30vw,460px);flex-shrink:0;min-height:0;
+  display:flex;flex-direction:column;background:var(--panel);border:3px solid #4a4158;border-radius:8px;
+  box-shadow:0 0 0 3px #0c0b10,0 18px 50px rgba(0,0,0,.55)}
+.dlg.hidden{display:none}
+#stage.narrow .dlg{width:100%;height:max(300px,46%)}
+.dhead{display:flex;gap:14px;align-items:center;padding:14px 16px 10px}
+.portrait{margin:0;width:56px;height:70px;image-rendering:pixelated;background:var(--panel2);border:2px solid var(--line);border-radius:6px;flex-shrink:0}
+.dname{font-family:'Pixelify Sans',sans-serif;font-size:21px;font-weight:700;line-height:1.15}
+.dsub{font-size:12.5px;color:var(--muted);margin-top:3px}
+.dsub .st{font-weight:600}
+.xbtn{margin-left:auto;align-self:flex-start;white-space:nowrap}
+.greet{margin:0 16px 10px;padding:10px 12px;background:var(--panel2);border-radius:6px;font-size:14.5px;line-height:1.45;border-left:3px solid var(--accent)}
+.dbody{overflow-y:auto;padding:4px 16px 12px;font-size:14px;line-height:1.55;flex:1;min-height:0}
+.m{margin:10px 0}
+.m.you{margin-left:auto;max-width:85%;background:var(--you);padding:8px 12px;border-radius:10px 10px 2px 10px;width:fit-content}
+.m.claude{max-width:100%}
+.who{font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.m p{margin:0 0 6px}
+.m ul,.m ol{margin:4px 0 8px;padding-left:20px}
+.m li{margin:2px 0}
+.m h4{margin:10px 0 4px;font-size:14px}
+.m code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:#2e2939;padding:1px 4px;border-radius:3px}
+.m pre{background:#14121a;padding:10px;border-radius:6px;overflow-x:auto;font-size:12px}
+.m pre code{background:none;padding:0}
+.m table{border-collapse:collapse;margin:6px 0;font-size:13px}
+.m td,.m th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.m a{color:#9cc3ff}
+.sp{height:6px}
+details.tools{margin:8px 0;font-size:12.5px;color:var(--muted)}
+details.tools summary{cursor:pointer;list-style:none;user-select:none}
+details.tools summary::before{content:'▸ ';}
+details.tools[open] summary::before{content:'▾ ';}
+details.tools div{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;padding:3px 0 0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.compose{display:flex;gap:10px;padding:10px 16px 12px;border-top:1px solid var(--line);align-items:flex-end}
+textarea{flex:1;font:inherit;font-size:14px;color:var(--text);background:#121017;border:1px solid var(--line);border-radius:6px;padding:8px 10px;resize:none;height:40px;max-height:140px}
+textarea:focus{outline:none;border-color:var(--accent)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 14px}
+.hint{font-size:12px;color:var(--muted);padding:0 16px 8px}
+button,.btn{font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{border-color:var(--accent)}
+button.sign{background:#24402f;border-color:#3f7a55;color:#cdf3da;font-weight:600}
+button.sign:hover{border-color:#6fd39a}
+button.mini{padding:3px 9px;font-size:12px;margin-left:6px}
+.counts .hot b{color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:#231806;font-weight:600}
+.list{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--panel2);border-radius:6px;cursor:pointer;border:1px solid transparent}
+.row:hover{border-color:var(--accent)}
+.row .t{flex:1}
+.row .s{font-size:12px;color:var(--muted)}
+.sec{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
+.empty{color:var(--muted);font-size:13.5px;padding:6px 0}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--accent);border-radius:6px;padding:8px 14px;display:none;z-index:9;font-size:13.5px}
+#toast.err{border-color:#ff7b72}
+#loading{color:var(--muted);text-align:center;padding:80px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Claude Office</div>
+  <div class="counts" id="counts"></div>
+  <div class="right">
+    <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp;<kbd>E</kbd> interact &nbsp;<kbd>Esc</kbd> close</span>
+    <span id="fresh"></span>
+  </div>
+</header>
+<div id="stage">
+  <div id="loading">Unlocking the office…</div>
+  <div id="wrap"><canvas id="cv" tabindex="0"></canvas></div>
+  <div class="dlg hidden" id="dlg"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+// ====================================================================== basics
+const TOKEN = '__OFFICE_TOKEN__';
+const api = (p, opt = {}) => fetch(p, { ...opt, headers: { 'Content-Type': 'application/json', 'X-Office-Token': TOKEN } })
+  .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ago = ms => { if (!ms) return 'never'; const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + 'm ago'; if (s < 86400) return Math.round(s / 3600) + 'h ago'; return Math.round(s / 86400) + 'd ago'; };
+const rand = a => a[Math.floor(Math.random() * a.length)];
+const between = (a, b) => a + Math.random() * (b - a);
+function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', err ? 5000 : 2200); }
+function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+// what each worker means for you, most urgent first
+const MOODS = ['approval', 'question', 'report', 'working', 'idle', 'done'];
+const MOOD_COLOR = { approval: '#ff6b6b', question: '#ffb54a', report: '#6fb2ff', working: '#6fd39a', idle: '#93a6cc', done: '#8b8597' };
+const MOOD_LABEL = { approval: 'Needs your approval', question: 'Has a question', report: 'Report ready', working: 'Working', idle: 'Idle', done: 'Signed off' };
+const MOOD_SHORT = { approval: 'need approval', question: 'questions', report: 'reports', working: 'working', idle: 'idle', done: 'signed off' };
+const short = (s, n) => (s = String(s || '')).length > n ? s.slice(0, n - 1) + '…' : s;
+
+// ====================================================================== world config
+// Rooms sit in one row, left to right. `crop` keeps only the left part of each pack scene (smaller rooms).
+const CELL = 4, GAP = 8;
+let WW = 0, WH = 0, GW = 0, GH = 0, blocked = null;
+const ROOMS = [
+  { key: 'ceo',   scene: 'ceo_suite',         label: 'CEO Office',      crop: 999 },
+  { key: 'exec',  scene: 'open_office',       label: 'Executive Suite', crop: 136 },
+  { key: 'break', scene: 'break_room',        label: 'Break Room',      crop: 304 },
+  { key: 'annex', scene: 'meeting_reception', label: 'Annex',           crop: 152 },
+];
+const R = Object.fromEntries(ROOMS.map(r => [r.key, r]));
+const CONNECTORS = [];           // doorways, found automatically in buildWorld
+const W = (room, x, y) => ({ x: R[room].ox + x, y: R[room].oy + y });
+const ENTRY = {};                // where new workers walk in / leave
+const CEO = {};                  // anchor points in the CEO office
+let COFFEE_POINTS = [];
+// hangout spots (room-local); seat:true = drawn seated with a sort value
+const SPOT_DEFS = {
+  break: [
+    { x: 142, y: 68, dir: 'up', anim: 'idle', kind: 'coffee' },
+    { x: 166, y: 72, dir: 'right', anim: 'idle', group: 'cooler' }, { x: 190, y: 72, dir: 'left', anim: 'idle', group: 'cooler' },
+    { x: 236, y: 70, dir: 'up', anim: 'idle', kind: 'vending' },
+    { x: 44, y: 174, dir: 'right', anim: 'idle', group: 'pong' }, { x: 116, y: 174, dir: 'left', anim: 'idle', group: 'pong' },
+    { x: 220, y: 113, dir: 'down', anim: 'sit', seat: true, sort: 120.5, group: 'sofa1' }, { x: 240, y: 113, dir: 'down', anim: 'sit', seat: true, sort: 120.5, group: 'sofa1' },
+    { x: 220, y: 175, dir: 'up', anim: 'sit', seat: true, sort: 181.5, group: 'sofa2' }, { x: 240, y: 175, dir: 'up', anim: 'sit', seat: true, sort: 181.5, group: 'sofa2' },
+    { x: 276, y: 141, dir: 'down', anim: 'sleep', seat: true, sort: 148.5, sleep: true }, { x: 278, y: 185, dir: 'down', anim: 'sleep', seat: true, sort: 192.5, sleep: true },
+  ],
+  exec: [
+    { x: 104, y: 68, dir: 'up', anim: 'idle', kind: 'coffee' }, { x: 22, y: 72, dir: 'up', anim: 'idle', kind: 'fridge' },
+  ],
+  annex: [
+    { x: 58, y: 206, dir: 'up', anim: 'idle', kind: 'coffee' },
+  ],
+};
+// sprite sheet -> the worker's first name (picked to match how each character looks)
+const CAST_NAMES = {"baker_theo": "Theo", "barista_ivy": "Ivy", "barista_max": "Max", "elder_walt": "Walter", "guest_amira": "Amira", "guest_emma": "Emma", "guest_kai": "Kai", "guest_leo": "Leo", "guest_nia": "Nia", "guest_ruby": "Ruby", "guest_sam": "Sam", "guest_yuki": "Yuki", "npc_artist": "Anna", "npc_athlete": "Marcus", "npc_baker_b": "Clara", "npc_barber": "Hugo", "npc_biker": "Jack", "npc_chef": "Diego", "npc_cosplayer": "Mia", "npc_courier": "Ben", "npc_doctor": "Daniel", "npc_farmer": "Tom", "npc_florist": "Rosie", "npc_gamer": "Ethan", "npc_gardener": "Oliver", "npc_grandma": "Margaret", "npc_grandpa": "George", "npc_nurse": "Grace", "npc_rocker": "Rex", "npc_singer": "Zara", "npc_student_a": "Elsa", "npc_student_b": "Bella", "npc_traveler": "Lucas", "npc_waiter": "Noah", "npc_waitress": "Lily"};
+const CAST = Object.keys(CAST_NAMES);
+const DIRS = ['down', 'left', 'right', 'up'];
+const CHAR_ANIMS = { idle: [0, 4, 4], walk: [4, 6, 10], sit: [8, 1, 1], carry: [12, 6, 10], run: [16, 6, 14], wave: [20, 4, 7],
+  cheer: [24, 4, 7], phone: [28, 4, 4], sleep: [32, 4, 3], pickup: [36, 4, 6] };
+const ACT_ANIMS = { type: [0, 4, 8], talk_sit: [4, 4, 5], carry_files: [8, 6, 10] };
+
+const GREET = {
+  working: ['Hey boss! Still on {t}, nearly there.', 'Morning, boss. Heads down on {t}.', 'Hi boss! Making good progress on {t}.'],
+  idle: ['Hi boss, how are you doing? {t} is wrapped up. What’s next?', 'Hey boss! All done with {t}. Got anything for me?', 'Boss! I’m free whenever you need me.'],
+  blocked: ['Boss! Glad you’re here. I need your OK on something.', 'Oh good, boss! I’m stuck waiting on you for {t}.'],
+  question: ['Boss! Quick question on {t}. Need your call before I go on.', 'Hi boss, I left you a note. I need an answer on {t}.'],
+  report: ['Hi boss, how are you doing? {t} is done, report’s on your desk.', 'Hey boss! Finished {t}. Sign it off if you’re happy.'],
+  done: ['Hey boss! Enjoying the break after {t}.', 'Boss! All signed off. Call me if you need anything.'],
+};
+const PASSING = ['Morning, boss!', 'Hey boss!', 'Looking sharp, boss.', 'Hi boss!', 'Boss 👋'];
+
+// ====================================================================== assets
+const IMG = {};
+const loadImg = src => IMG[src] || (IMG[src] = new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(src); i.src = src; }));
+const imgs = {}; // resolved
+async function img(src) { if (!imgs[src]) imgs[src] = await loadImg(src); return imgs[src]; }
+
+let scenes = null;
+const items = [];           // world items {img, anim, x, y, w, h, sort}
+const roomRects = [];
+
+function markRect(x, y, w, h, v) {
+  const x0 = Math.max(0, Math.floor(x / CELL)), y0 = Math.max(0, Math.floor(y / CELL));
+  const x1 = Math.min(GW - 1, Math.floor((x + w - 1) / CELL)), y1 = Math.min(GH - 1, Math.floor((y + h - 1) / CELL));
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) blocked[cy * GW + cx] = v;
+}
+const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+const SEATS = { exec: [], annex: [] };
+const SPOTS = [];
+let bgCanvas = null;
+const LIGHT = {};
+let forceTime = null;   // 'day' | 'night' for testing
+const isNight = () => { if (forceTime) return forceTime === 'night'; const h = new Date().getHours(); return h < 6 || h >= 19; };   // your Mac's local time
+
+async function buildWorld() {
+  scenes = await (await fetch('/assets/scenes.json')).json();
+  let cx = 0;
+  for (const r of ROOMS) { const sc = scenes[r.scene]; r.fullW = sc.w; r.w = Math.min(r.crop, sc.w); r.h = sc.h; r.ox = cx; r.oy = 0; cx += r.w + GAP; }
+  WW = cx - GAP; WH = Math.max(...ROOMS.map(r => r.h)); GW = Math.ceil(WW / CELL); GH = Math.ceil(WH / CELL);
+  blocked = new Uint8Array(GW * GH).fill(1);
+  // grounds (cropped rooms get the scene's own right-hand wall edge)
+  bgCanvas = document.createElement('canvas'); bgCanvas.width = WW; bgCanvas.height = WH;
+  const b = bgCanvas.getContext('2d');
+  b.fillStyle = '#0d0c10'; b.fillRect(0, 0, WW, WH);
+  for (const r of ROOMS) {
+    r.ground = await img(`/assets/ground/${r.scene}.png`);
+    b.drawImage(r.ground, 0, 0, r.w, r.h, r.ox, r.oy, r.w, r.h);
+    if (r.w < r.fullW) b.drawImage(r.ground, r.fullW - 4, 0, 4, r.h, r.ox + r.w - 4, r.oy, 4, r.h);
+    roomRects.push({ x: r.ox, y: r.oy, w: r.w, h: r.h });
+    markRect(r.ox + 6, r.oy + 50, r.w - 12, r.h - 56, 0);
+  }
+  // items (only those inside the crop)
+  const loads = [];
+  for (const r of ROOMS) {
+    for (const it of scenes[r.scene].items) {
+      loads.push((async () => {
+        const sp = await img(`/assets/sprites/${it.name}.png`);
+        if (it.x < -4 || it.x + sp.width > r.w + 4) return;
+        const rect = { x: r.ox + it.x, y: r.oy + it.y, w: sp.width, h: sp.height };
+        const anim = it.anim && it.anim !== 'elevator_open' ? await img(`/assets/anims/${it.anim}.png`) : null;
+        items.push({ name: it.name, room: r.key, img: sp, anim, ...rect, sort: r.oy + it.sort, hasBox: !!it.box });
+        if (it.box) markRect(rect.x + it.box[0] + 1, rect.y + it.box[1] + 1, it.box[2] - 2, it.box[3] - 2, 1);
+        if ((r.key === 'exec' || r.key === 'annex') && /^chair_(office|mesh|wood|racer)_(back|front|left|right)$/.test(it.name)) {
+          const dir = { back: 'up', front: 'down', left: 'left', right: 'right' }[it.name.split('_').pop()];
+          SEATS[r.key].push({ x: rect.x + sp.width / 2, y: rect.y + (dir === 'up' ? 19 : dir === 'down' ? 26 : 24), dir, sort: r.oy + it.sort + (dir === 'up' ? -0.5 : 0.5), room: r.key });
+        }
+        if (r.key === 'break' && /^chair_visitor_/.test(it.name)) {
+          const dir = { back: 'up', front: 'down', left: 'left', right: 'right' }[it.name.split('_').pop()];
+          SPOTS.push({ room: 'break', x: rect.x + sp.width / 2, y: rect.y + (dir === 'up' ? 19 : 25), dir, anim: 'sit', seat: true,
+            sort: r.oy + it.sort + (dir === 'up' ? -0.5 : 0.5), group: it.x < 90 ? 't1' : 't2', talk: true });
+        }
+      })());
+    }
+  }
+  await Promise.all(loads);
+  // doorways: for each pair of neighbours, find a clear 16px-tall strip near both walls
+  for (let i = 0; i < ROOMS.length - 1; i++) {
+    const A = ROOMS[i], B = ROOMS[i + 1], ex = A.ox + A.w;
+    let best = null, bd = 1e9;
+    for (let y = 60; y <= Math.min(A.h, B.h) - 26; y += 4) {
+      let ok = true;
+      for (let yy = y; yy < y + 16 && ok; yy += 4) for (const xx of [ex - 18, ex - 14, ex - 10, ex - 6, B.ox + 6, B.ox + 10, B.ox + 14, B.ox + 18]) if (blocked[cellOf(xx, yy)]) { ok = false; break; }
+      if (ok && Math.abs(y - 140) < bd) { bd = Math.abs(y - 140); best = y; }
+    }
+    if (best == null) best = 140;
+    const c = { x: ex - 8, y: best, w: B.ox + 8 - (ex - 8), h: 16, a: A.key, b: B.key };
+    b.drawImage(B.ground, 8, best, c.w, 16, c.x, c.y, c.w, 16);
+    b.fillStyle = 'rgba(0,0,0,.35)'; b.fillRect(c.x, c.y - 1, c.w, 1); b.fillRect(c.x, c.y + 16, c.w, 1);
+    markRect(c.x, c.y + 2, c.w, 12, 0);
+    CONNECTORS.push(c);
+  }
+  for (let i = items.length - 1; i >= 0; i--) if (!items[i].hasBox && CONNECTORS.some(c => overlap(items[i], c))) items.splice(i, 1);
+  // anchors
+  const ce = CONNECTORS[0], ba = CONNECTORS[2];
+  Object.assign(CEO, { spawn: W('ceo', 60, 160), deskDrop: W('ceo', 60, 133), deskPoint: W('ceo', 60, 130), board: W('ceo', 166, 60),
+    fridge: W('ceo', 206, 66), aquarium: W('ceo', 152, 164),
+    sofa: [{ x: 160, y: 115, dir: 'up', sort: 135.5 }, { x: 178, y: 115, dir: 'up', sort: 135.5 }],
+    doorWait: [{ x: ce.x + ce.w + 8, y: ce.y + 8 }, { x: ce.x + ce.w + 14, y: ce.y - 6 }, { x: ce.x + ce.w + 14, y: ce.y + 22 }] });
+  ENTRY.exec = { x: ce.x + ce.w + 10, y: ce.y + 8 };
+  ENTRY.annex = { x: ba.x + ba.w + 10, y: ba.y + 8 };
+  COFFEE_POINTS = [W('break', 142, 68), W('exec', 104, 68), W('annex', 58, 206)];
+  player.x = CEO.spawn.x; player.y = CEO.spawn.y;
+  // extras on the CEO desk
+  const phone = await img('/assets/sprites/phone_desk.png'), ring = await img('/assets/anims/phone_ringing.png');
+  items.push({ name: 'ceo_phone', img: phone, ringAnim: ring, x: 38, y: 96, w: 16, h: 16, sort: 122.25 });
+  const papers = await img('/assets/sprites/paper_stack.png');
+  items.push({ name: 'ceo_papers', img: papers, x: 58, y: 95, w: papers.width, h: papers.height, sort: 122.26 });
+  // day/night windows and light overlays
+  for (const it of items) if (/^window_(wide|city|blinds|curtains)$/.test(it.name)) it.night = await img(`/assets/sprites/${it.name}_night.png`).catch(() => null);
+  for (const n of ['light_sunbeam', 'light_lamp_glow', 'light_screen_glow', 'light_ceiling_pool']) LIGHT[n] = await img(`/assets/light/${n}.png`);
+  for (const k of ['exec', 'annex']) SEATS[k].sort((a, b) => (a.dir === 'up' ? 0 : 1) - (b.dir === 'up' ? 0 : 1) || a.y - b.y || a.x - b.x);
+  for (const [room, defs] of Object.entries(SPOT_DEFS)) for (const d of defs) {
+    if (d.x > R[room].w - 6) continue;
+    const p = W(room, d.x, d.y); SPOTS.push({ ...d, room, x: p.x, y: p.y, sort: d.sort != null ? R[room].oy + d.sort : null });
+  }
+}
+
+// ====================================================================== pathfinding (A* on 4px grid)
+const cellOf = (x, y) => Math.min(GH - 1, Math.max(0, Math.floor(y / CELL))) * GW + Math.min(GW - 1, Math.max(0, Math.floor(x / CELL)));
+function nearestFree(c) {
+  if (!blocked[c]) return c;
+  const cx = c % GW, cy = (c / GW) | 0;
+  for (let r = 1; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+    const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
+    if (!blocked[y * GW + x]) return y * GW + x;
+  }
+  return c;
+}
+function findPath(sx, sy, tx, ty) {
+  const s = nearestFree(cellOf(sx, sy)), t = nearestFree(cellOf(tx, ty));
+  const N = GW * GH, g = new Float32Array(N).fill(1e9), came = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const heap = []; const push = (c, f) => { heap.push([f, c]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const tx0 = t % GW, ty0 = (t / GW) | 0, h = c => { const dx = Math.abs(c % GW - tx0), dy = Math.abs(((c / GW) | 0) - ty0); return dx + dy - 0.6 * Math.min(dx, dy); };
+  g[s] = 0; push(s, h(s));
+  let found = false, guard = 0;
+  while (heap.length && guard++ < 40000) {
+    const [, c] = pop(); if (closed[c]) continue; closed[c] = 1; if (c === t) { found = true; break; }
+    const cx = c % GW, cy = (c / GW) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue; const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
+      const n = y * GW + x; if (blocked[n] || closed[n]) continue;
+      if (dx && dy && (blocked[cy * GW + x] || blocked[y * GW + cx])) continue;
+      const ng = g[c] + (dx && dy ? 1.414 : 1); if (ng < g[n]) { g[n] = ng; came[n] = c; push(n, ng + h(n)); }
+    }
+  }
+  const pts = [];
+  if (found) { let c = t; while (c !== -1 && c !== s) { pts.push({ x: (c % GW) * CELL + 2, y: ((c / GW) | 0) * CELL + 2 }); c = came[c]; } pts.reverse(); }
+  // drop collinear points
+  const out = []; for (let i = 0; i < pts.length; i++) {
+    const a = out[out.length - 1], b = pts[i], n = pts[i + 1];
+    if (a && n && Math.sign(b.x - a.x) === Math.sign(n.x - b.x) && Math.sign(b.y - a.y) === Math.sign(n.y - b.y)) continue;
+    out.push(b);
+  }
+  out.push({ x: tx, y: ty });
+  return out;
+}
+const freeAt = (x, y) => !blocked[cellOf(x, y)];
+
+// ====================================================================== state
+let data = null, firstSync = true;
+const workers = new Map();
+const papers = [];               // on the CEO desk: {wid, kind, at}
+let ringing = null;              // worker id calling the CEO phone
+const player = { x: 0, y: 0, dir: 'down', moving: false, act: null, actUntil: 0, sheet: null, bubble: null };
+const keys = new Set();
+let dialog = null;               // {type, wid}
+let lastT = performance.now();
+
+function castFor(id) {
+  const used = new Set([...workers.values()].map(w => w.cast));
+  const start = hash(id) % CAST.length;
+  for (let i = 0; i < CAST.length; i++) { const c = CAST[(start + i) % CAST.length]; if (!used.has(c)) return c; }
+  return CAST[start];
+}
+const homeRoom = w => w.data.where === 'local' ? 'exec' : 'annex';
+function claimSeat(w) {
+  const room = homeRoom(w), taken = new Set([...workers.values()].filter(o => o !== w && o.seat).map(o => o.seat));
+  return SEATS[room].find(s => !taken.has(s)) || { ...rand(SEATS[room]), stand: true };
+}
+function releaseSpot(w) { if (w.spot) { w.spot.by = null; w.spot = null; } }
+function pickSpot(w) {
+  const idleFor = Date.now() - (w.idleSince || Date.now());
+  const home = homeRoom(w);
+  const done = mood(w) === 'done';
+  const free = SPOTS.filter(s => !s.by && (!s.sleep || done || idleFor > 8 * 60e3) && (s.room === 'break' || s.room === home));
+  if (!free.length) return null;
+  // prefer joining someone (social) and the break room
+  const scored = free.map(s => ({ s, v: Math.random() + (s.room === 'break' ? 0.4 : 0) +
+    (s.group && SPOTS.some(o => o.group === s.group && o.by) ? 0.6 : 0) + (s.sleep ? (done ? 1.2 : 0.8) : 0) + (done && s.seat ? 0.4 : 0) }));
+  scored.sort((a, b) => b.v - a.v);
+  return scored[0].s;
+}
+
+// ====================================================================== worker brain
+function makeWorker(wd) {
+  const w = { id: wd.id, data: wd, cast: null, x: 0, y: 0, dir: 'down', path: [], plan: [], pose: null, moving: false, run: false,
+    alpha: 1, leaving: false, ack: false, needIdx: Math.floor(Math.random() * 4), prev: wd.status, idleSince: wd.status === 'idle' ? Date.now() - 60e3 : null,
+    justFinished: false, bubble: null, greetCd: 0 };
+  w.cast = castFor(wd.id); w.person = CAST_NAMES[w.cast];
+  img(`/assets/chars/${w.cast}.png`).then(i => w.sheet = i);
+  img(`/assets/actions/${w.cast}.png`).then(i => w.act = i);
+  w.seat = claimSeat(w);
+  return w;
+}
+
+function seatSteps(w, anim, extra = {}) {
+  const s = w.seat;
+  return [{ go: [s.x, s.y] }, { pose: { anim: s.stand ? 'idle' : anim, dir: s.stand ? 'down' : s.dir, seat: s.stand ? null : s, ...extra } }];
+}
+
+function decide(w) {
+  releaseSpot(w);
+  const st = w.data.status;
+  if (st === 'working') { w.plan = seatSteps(w, 'type', { emote: 'dots' }); return; }
+  if (st === 'blocked') {
+    if (w.ack) { w.plan = seatSteps(w, 'sit', { emote: 'question' }); return; }
+    w.needIdx = (w.needIdx + 1) % 4;
+    const back = () => { const sp = pickSpot(w); return sp ? [{ go: [sp.x, sp.y] }, { pose: { anim: sp.anim, dir: sp.dir, seat: sp.seat ? sp : null, dur: between(10e3, 16e3), spot: sp } }] : []; };
+    if (w.needIdx === 0) {            // wait at the CEO door
+      const spot = CEO.doorWait.find(p => ![...workers.values()].some(o => o !== w && o.doorSpot === p)) || CEO.doorWait[0];
+      w.doorSpot = spot;
+      w.plan = [{ go: [spot.x, spot.y], run: true }, { pose: { anim: 'idle', dir: 'left', dur: 25e3, emote: 'exclaim', say: 'Boss, got a sec?', cleanup: () => w.doorSpot = null } }, ...back()];
+    } else if (w.needIdx === 1) {     // leave a paper on the desk
+      w.plan = [{ go: [CEO.deskDrop.x, CEO.deskDrop.y], run: true }, { pose: { anim: 'pickup', dir: 'up', dur: 1500, done: () => addPaper(w, 'request') } },
+        ...seatSteps(w, 'sit', { dur: 15e3, emote: 'exclaim' }), ...back()];
+    } else if (w.needIdx === 2) {     // phone the boss
+      w.plan = [...seatSteps(w, 'talk_sit', { dur: 22e3, emote: 'exclaim', start: () => ringing = w.id, cleanup: () => { if (ringing === w.id) ringing = null; } }), ...back()];
+    } else {                          // raise a hand for a while
+      const s = w.seat;
+      w.plan = [{ go: [s.x, s.y + 6] }, { pose: { anim: 'wave', dir: 'down', dur: 12e3, emote: 'exclaim' } }, ...back()];
+    }
+    return;
+  }
+  // idle
+  if (w.justFinished) {
+    w.justFinished = false;
+    w.plan = [{ go: [CEO.deskDrop.x, CEO.deskDrop.y] }, { pose: { anim: 'pickup', dir: 'up', dur: 1500, done: () => { if (hasReport(w)) addPaper(w, mood(w)); } } }];
+    return;
+  }
+  if (mood(w) === 'question') {                 // waits at their desk for your answer, with short coffee runs
+    w.qToggle = !w.qToggle;
+    if (w.qToggle || !w.seat) { w.plan = seatSteps(w, 'sit', { dur: between(30e3, 50e3), emote: 'question' }); return; }
+    const near = SPOTS.filter(s => !s.by && !s.sleep && s.room === homeRoom(w));
+    if (near.length) { const sp = rand(near); sp.by = w.id; w.spot = sp;
+      w.plan = [{ go: [sp.x, sp.y] }, { pose: { anim: sp.anim, dir: sp.dir, seat: sp.seat ? sp : null, dur: between(10e3, 15e3), spot: sp } }]; return; }
+  }
+  const sp = pickSpot(w);
+  if (!sp) { w.plan = seatSteps(w, 'sit', { dur: 20e3 }); return; }
+  sp.by = w.id; w.spot = sp;
+  w.plan = [{ go: [sp.x, sp.y] }, { pose: { anim: sp.anim, dir: sp.dir, seat: sp.seat ? sp : null, dur: sp.sleep ? 120e3 : between(20e3, 45e3), spot: sp } }];
+}
+
+function addPaper(w, kind, at) {
+  if (papers.some(p => p.wid === w.id && p.kind === kind)) return;
+  papers.push({ wid: w.id, kind, at: at || Date.now() });
+}
+// signed-off reports (kept across reloads): worker id -> reply time you signed
+let signed = {};
+try { signed = JSON.parse(localStorage.getItem('office.signed') || '{}'); } catch {}
+const saveSigned = () => { try { localStorage.setItem('office.signed', JSON.stringify(signed)); } catch {} };
+const replyAt = (w) => w.data.replyAt || w.localReply || 0;      // remote workers: when we saw them finish
+function mood(w) {
+  const st = w.data.status;
+  if (st === 'working') return 'working';
+  if (st === 'blocked') return 'approval';
+  if (signed[w.id] != null && signed[w.id] >= replyAt(w)) return 'done';
+  if (!replyAt(w)) return 'idle';
+  return w.data.replyQ ? 'question' : 'report';
+}
+const hasReport = (w) => ['question', 'report'].includes(mood(w));
+function dropPaper(w, kind) { for (let i = papers.length - 1; i >= 0; i--) if (papers[i].wid === w.id && (!kind || papers[i].kind === kind)) papers.splice(i, 1); }
+function syncPapers(w) {                       // desk paper follows the worker's mood
+  for (const p of papers) if (p.wid === w.id && p.kind !== 'request' && hasReport(w)) p.kind = mood(w);
+  if (!hasReport(w)) { dropPaper(w, 'question'); dropPaper(w, 'report'); }
+}
+function signOff(w) {
+  signed[w.id] = replyAt(w) || Date.now(); saveSigned(); syncPapers(w);
+  w.bubble = { text: rand(['Thanks boss!', 'Cheers, boss!', 'Break time!']), until: performance.now() + 2500 };
+  if (!w.paused) interrupt(w);
+}
+function unsign(w) { delete signed[w.id]; saveSigned(); if (hasReport(w)) addPaper(w, mood(w), replyAt(w)); if (!w.paused) interrupt(w); }
+
+function endPose(w, completed) {
+  const p = w.pose; if (!p) return;
+  w.pose = null;
+  if (p.cleanup) p.cleanup();
+  if (completed && p.done) p.done();
+}
+function interrupt(w) { endPose(w, false); w.plan = []; w.path = []; w.moving = false; releaseSpot(w); w.doorSpot = null; }
+
+function nextStep(w, now) {
+  let s = w.plan.shift();
+  if (!s) { decide(w); s = w.plan.shift(); if (!s) return; }
+  if (s.go) { w.path = findPath(w.x, w.y, s.go[0], s.go[1]); w.moving = true; w.run = !!s.run; }
+  else if (s.pose) {
+    w.pose = { ...s.pose, until: now + (s.pose.dur ?? Infinity) };
+    if (s.pose.spot) { s.pose.spot.by = w.id; w.spot = s.pose.spot; }
+    w.dir = s.pose.dir || w.dir;
+    if (s.pose.seat) { w.x = s.pose.seat.x; w.y = s.pose.seat.y; }
+    if (s.pose.start) s.pose.start();
+    if (s.pose.say) w.bubble = { text: s.pose.say, until: now + 4000 };
+  }
+}
+
+function fastForward(w, now) {          // first load: put everyone in place instantly
+  decide(w);
+  while (w.plan.length && w.plan[0].go) { const g = w.plan.shift().go; w.x = g[0]; w.y = g[1]; }
+  nextStep(w, now);
+}
+
+function stepWorker(w, dt, now) {
+  if (w.paused) return;
+  if (w.moving) {
+    const sp = (w.run ? 78 : 42) * dt;
+    let left = sp;
+    while (left > 0 && w.path.length) {
+      const t = w.path[0], dx = t.x - w.x, dy = t.y - w.y, d = Math.hypot(dx, dy);
+      if (d > 0.01) w.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      if (d <= left) { w.x = t.x; w.y = t.y; w.path.shift(); left -= d; } else { w.x += dx / d * left; w.y += dy / d * left; left = 0; }
+    }
+    if (!w.path.length) { w.moving = false; if (w.leaving) w.gone = true; }
+    return;
+  }
+  if (w.leaving) { w.alpha -= dt * 2.5; return; }
+  if (w.pose && now < w.pose.until) return;
+  if (w.pose) endPose(w, true);
+  nextStep(w, now);
+}
+
+// ====================================================================== roster sync
+function syncRoster(d) {
+  const now = performance.now(), seen = new Set();
+  for (const wd of d.workers) {
+    seen.add(wd.id);
+    let w = workers.get(wd.id);
+    if (!w) {
+      w = makeWorker(wd); workers.set(wd.id, w);
+      if (firstSync) { fastForward(w, now); if (hasReport(w)) addPaper(w, mood(w), replyAt(w)); }
+      else { const e = ENTRY[homeRoom(w)]; w.x = e.x; w.y = e.y; w.alpha = 0; w.plan = seatSteps(w, 'sit', { dur: 3000 }); w.fadeIn = true; }
+      continue;
+    }
+    const before = w.data.status, beforeReply = w.data.replyAt; w.data = wd;
+    if (wd.where !== 'local') {                                       // remote: we only see status changes
+      if (wd.status === 'working') { w.localReply = 0; if (signed[w.id] != null) { delete signed[w.id]; saveSigned(); } }
+      if (before === 'working' && wd.status === 'idle') w.localReply = Date.now();
+    }
+    syncPapers(w);
+    if (hasReport(w) && replyAt(w) !== (beforeReply || 0) && wd.status === before && !papers.some(p => p.wid === w.id)) { w.justFinished = true; if (!w.paused) interrupt(w); }
+    if (wd.status !== before) {
+      if (before === 'working' && wd.status === 'idle') w.justFinished = true;
+      if (wd.status === 'idle') w.idleSince = Date.now(); else w.idleSince = null;
+      if (wd.status !== 'blocked') w.ack = false;
+      if (!w.paused) interrupt(w);
+    }
+  }
+  for (const w of workers.values()) {
+    if (!seen.has(w.id) && !w.leaving) {
+      interrupt(w); w.leaving = true; w.paused = false; w.seat = null;
+      const e = ENTRY[homeRoom(w)]; w.path = findPath(w.x, w.y, e.x, e.y); w.moving = true;
+      if (dialog && dialog.wid === w.id) closeDialog();
+    }
+  }
+  firstSync = false;
+}
+
+// ====================================================================== rendering
+const cv = $('cv'), ctx = cv.getContext('2d');
+let px = 2, dpr = 1;
+const emoteImgs = {};
+function resize() {
+  if (typeof WW === 'undefined' || !WW) return;
+  dpr = window.devicePixelRatio || 1;
+  const st = $('stage'), wrap = $('wrap');
+  st.classList.toggle('narrow', window.innerWidth < 760);   // panel sits on the side unless the window is phone-narrow
+  const cw = wrap.clientWidth, ch = wrap.clientHeight;
+  px = Math.max(0.5, Math.floor(Math.min(cw * dpr / WW, ch * dpr / WH) * 8) / 8);
+  cv.width = Math.round(WW * px); cv.height = Math.round(WH * px);
+  cv.style.width = (cv.width / dpr) + 'px'; cv.style.height = (cv.height / dpr) + 'px';
+  document.documentElement.style.setProperty('--canvas-h', (cv.height / dpr) + 'px');
+}
+window.addEventListener('resize', resize);
+new ResizeObserver(() => resize()).observe($('wrap'));
+
+function frameOf(anim, t) { const a = CHAR_ANIMS[anim] || ACT_ANIMS[anim]; return Math.floor(t / 1000 * a[2]) % a[1]; }
+function drawCharacter(c, who, x, y, anim, dir, t) {
+  const d = DIRS.indexOf(dir) < 0 ? 0 : DIRS.indexOf(dir);
+  if (ACT_ANIMS[anim]) {
+    if (!who.act) return; const a = ACT_ANIMS[anim];
+    c.drawImage(who.act, frameOf(anim, t) * 24, (a[0] + d) * 32, 24, 32, Math.round(x - 12), Math.round(y - 31), 24, 32);
+  } else {
+    if (!who.sheet) return; const a = CHAR_ANIMS[anim] || CHAR_ANIMS.idle;
+    c.drawImage(who.sheet, frameOf(anim, t) * 16, (a[0] + d) * 32, 16, 32, Math.round(x - 8), Math.round(y - 31), 16, 32);
+  }
+}
+function workerAnim(w) {
+  if (w.moving) return w.run ? 'run' : 'walk';
+  if (!w.pose) return 'idle';
+  let a = w.pose.anim;
+  if (w.pose.seat && w.pose.seat.talk || (w.pose.spot && w.pose.spot.group && w.pose.anim === 'sit')) {
+    const g = w.pose.spot && w.pose.spot.group;
+    if (g && SPOTS.some(s => s.group === g && s.by && s.by !== w.id)) a = 'talk_sit';
+  }
+  if (w.paused && !w.pose.seat) a = 'idle';
+  return a;
+}
+
+function draw(t) {
+  const c = ctx;
+  c.setTransform(px, 0, 0, px, 0, 0);
+  c.imageSmoothingEnabled = false;
+  c.drawImage(bgCanvas, 0, 0);
+  const list = [];
+  for (const it of items) {
+    if (it.name === 'ceo_papers' && !papers.length) continue;
+    list.push({ s: it.sort, f: () => {
+      if (it.ringAnim && ringing) c.drawImage(it.ringAnim, (Math.floor(t / 120) % 4) * 16, 0, 16, 16, it.x, it.y, 16, 16);
+      else if (it.anim) c.drawImage(it.anim, (Math.floor(t / 250) % 4) * it.w, 0, it.w, it.h, it.x, it.y, it.w, it.h);
+      else c.drawImage(it.night && isNight() ? it.night : it.img, it.x, it.y);
+    } });
+  }
+  for (const w of workers.values()) {
+    const seated = w.pose && w.pose.seat && !w.moving;
+    list.push({ s: seated ? w.pose.seat.sort : w.y, f: () => { c.globalAlpha = Math.max(0, Math.min(1, w.alpha)); drawCharacter(c, w, w.x, w.y, workerAnim(w), w.dir, t + (hash(w.id) % 1000)); c.globalAlpha = 1; } });
+  }
+  list.push({ s: player.seat ? player.seat.sort : player.y, f: () => drawCharacter(c, player, player.x, player.y, player.seat ? 'sit' : player.act && t < player.actUntil ? player.act : (player.moving ? 'walk' : 'idle'), player.dir, t) });
+  list.sort((a, b) => a.s - b.s);
+  for (const d of list) d.f();
+  drawLighting(c, t);
+  // emotes
+  for (const w of workers.values()) {
+    const e = currentEmote(w, t); if (!e || !emoteImgs[e]) continue;
+    const top = w.y - (w.pose && w.pose.seat ? 38 : 44);
+    c.globalAlpha = Math.max(0, Math.min(1, w.alpha)); c.drawImage(emoteImgs[e], Math.round(w.x + 1), Math.round(top)); c.globalAlpha = 1;
+  }
+  // interact prompt
+  const near = nearestInteractable();
+  if (near) {
+    const bob = Math.floor(t / 300) % 2;
+    c.fillStyle = '#0c0b10'; c.fillRect(near.x - 5, near.y - 49 + bob, 11, 11);
+    c.fillStyle = '#f2b84b'; c.fillRect(near.x - 4, near.y - 48 + bob, 9, 9);
+  }
+  // native-resolution text layer
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  drawText(t, near);
+}
+// tinted copy of a light sprite (for coloured glows)
+const tintCache = {};
+function tinted(name, color) {
+  const k = name + color; if (tintCache[k]) return tintCache[k];
+  const g = LIGHT[name], o = document.createElement('canvas'); o.width = g.width; o.height = g.height;
+  const x = o.getContext('2d'); x.drawImage(g, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, o.width, o.height);
+  return tintCache[k] = o;
+}
+let vignette = null;
+function drawLighting(c, t) {
+  const night = isNight();
+  if (night) {
+    // 1) light blue-violet dusk, kept gentle so the room stays readable
+    c.fillStyle = 'rgba(40,46,110,.13)'; for (const r of roomRects) c.fillRect(r.x, r.y, r.w, r.h);
+    // 2) soft dark corners in every room
+    if (!vignette) {
+      vignette = document.createElement('canvas'); vignette.width = WW; vignette.height = WH;
+      const v = vignette.getContext('2d');
+      for (const r of roomRects) {
+        const g = v.createRadialGradient(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.35, r.x + r.w / 2, r.y + r.h / 2, Math.hypot(r.w, r.h) * 0.62);
+        g.addColorStop(0, 'rgba(8,8,30,0)'); g.addColorStop(1, 'rgba(8,8,30,.38)');
+        v.fillStyle = g; v.fillRect(r.x, r.y, r.w, r.h);
+      }
+    }
+    c.drawImage(vignette, 0, 0);
+    c.globalCompositeOperation = 'lighter';
+    // 3) warm pools under lamps, cool glow from screens, aquarium and machines, moonlight from windows
+    for (const it of items) {
+      const cx = it.x + it.w / 2;
+      if (/^lamp_(floor|arc|desk|pendant)$/.test(it.name)) {
+        const g = tinted('light_lamp_glow', '#ffb85c'), sc = it.name === 'lamp_desk' ? 0.8 : 1.5, gw = g.width * sc, gh = g.height * sc;
+        c.globalAlpha = 1; c.drawImage(g, cx - gw / 2, it.y + it.h - gh / 2 - 4, gw, gh);
+      } else if (/^(monitor|monitor_dual|monitor_chart|monitor_mail|laptop_open|tv_wall)/.test(it.name)) {
+        const g = tinted('light_screen_glow', '#7fb6ff'), gw = g.width * 1.6, gh = g.height * 1.6;
+        c.globalAlpha = 0.9; c.drawImage(g, cx - gw / 2, it.y + it.h / 2 - gh / 2, gw, gh);
+      } else if (/^(aquarium|vending_machine|water_cooler|coffee_machine|sign_neon)$/.test(it.name)) {
+        const flick = it.name === 'aquarium' ? 0.08 * Math.sin(t / 700) : 0;
+        c.globalAlpha = 0.7 + flick; const g = tinted('light_ceiling_pool', it.name === 'aquarium' ? '#4fd1e8' : '#9fb4ff');
+        c.drawImage(g, cx - g.width / 2, it.y + it.h * 0.6 - g.height / 2);
+      } else if (/^window_/.test(it.name)) {
+        c.globalAlpha = 0.4; const g = tinted('light_sunbeam', '#9db4ff');
+        c.drawImage(g, cx - g.width / 2 + 6, it.y + it.h - 6);
+      }
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  } else {                                      // daytime: sunbeams through the windows
+    c.globalAlpha = 0.5;
+    for (const it of items) if (/^window_(wide|city)$/.test(it.name)) { const g = LIGHT.light_sunbeam; c.drawImage(g, it.x + it.w / 2 - g.width / 2 + 6, it.y + it.h - 6); }
+    c.globalAlpha = 1;
+  }
+}
+function currentEmote(w, t) {
+  if (!w.pose || w.moving || w.leaving) return null;
+  const e = w.pose.emote; if (!e) return null;
+  if (e === 'dots') return (Math.floor((t + hash(w.id)) / 1800) % 3 === 0) ? 'dots' : null;
+  if (e === 'exclaim') return Math.floor(t / 500) % 2 ? 'exclaim' : null;
+  return e;
+}
+
+function pill(x, y, text, opt = {}) {
+  const c = ctx, fs = Math.max(10, Math.round(px * 4.4));
+  c.font = `${opt.bold ? 600 : 500} ${fs}px Inter, system-ui, sans-serif`;
+  const tw = c.measureText(text).width, pad = fs * 0.55, dotW = opt.dot ? fs * 0.75 : 0;
+  const w = tw + pad * 2 + dotW, h = fs * 1.55, x0 = opt.left ? x : x - w / 2, y0 = y - h;
+  c.fillStyle = opt.bg || 'rgba(14,12,20,.82)';
+  c.beginPath(); c.roundRect(x0, y0, w, h, h / 2.6); c.fill();
+  if (opt.dot) { c.fillStyle = opt.dot; c.beginPath(); c.arc(x0 + pad + fs * 0.25, y0 + h / 2, fs * 0.22, 0, 7); c.fill(); }
+  c.fillStyle = opt.fg || '#f1ece2'; c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.fillText(text, x0 + pad + dotW, y0 + h / 2 + 0.5);
+}
+function speech(x, y, text) {
+  const c = ctx, fs = Math.max(11, Math.round(px * 4.8));
+  c.font = `500 ${fs}px Inter, system-ui, sans-serif`;
+  const tw = Math.min(c.measureText(text).width, fs * 18), pad = fs * 0.7, w = tw + pad * 2, h = fs * 1.9, x0 = x - w / 2, y0 = y - h - fs * 0.6;
+  c.fillStyle = '#fffaf0'; c.strokeStyle = '#2a2433'; c.lineWidth = Math.max(1.5, px * 0.6);
+  c.beginPath(); c.roundRect(x0, y0, w, h, fs * 0.5); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(x - fs * 0.4, y0 + h - 1); c.lineTo(x, y0 + h + fs * 0.55); c.lineTo(x + fs * 0.35, y0 + h - 1); c.fill();
+  c.fillStyle = '#2a2433'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y0 + h / 2 + 0.5, fs * 18);
+}
+function drawText(t, near) {
+  const now = performance.now();
+  // room signs
+  for (const r of ROOMS) {
+    const sub = r.key === 'exec' ? ' · this Mac' : r.key === 'annex' ? ' · other devices' : '';
+    pill((r.ox + 6) * px, (r.oy + 4) * px + Math.round(px * 8), r.label + sub, { left: true, bg: r.key === 'ceo' ? 'rgba(242,184,75,.92)' : 'rgba(14,12,20,.75)', fg: r.key === 'ceo' ? '#231806' : '#f1ece2', bold: true });
+  }
+  ctx.textAlign = 'left';
+  // fix sign alignment: pills are centred, so re-centre by measuring is overkill; signs drawn left-ish above
+  for (const w of workers.values()) {
+    if (w.alpha <= 0.05) continue;
+    const top = w.y - (w.pose && w.pose.seat && !w.moving ? 36 : 42);
+    ctx.globalAlpha = Math.max(0, Math.min(1, w.alpha));
+    const m = mood(w); pill(w.x * px, top * px, m === 'done' ? w.person + ' ✓' : w.person, { dot: MOOD_COLOR[m], fg: m === 'done' ? '#bdb6c9' : undefined });
+    ctx.globalAlpha = 1;
+    if (w.bubble && now < w.bubble.until) speech(w.x * px, (top - 7) * px, w.bubble.text);
+  }
+  pill(player.x * px, (player.y - 42) * px, 'You', { bg: 'rgba(242,184,75,.95)', fg: '#231806', bold: true });
+  if (player.bubble && now < player.bubble.until) speech(player.x * px, (player.y - 50) * px, player.bubble.text);
+  if (papers.length) pill((CEO.deskPoint.x) * px, (CEO.deskPoint.y - 40) * px, `${papers.length} on your desk`, { bg: 'rgba(255,250,240,.95)', fg: '#2a2433', bold: true });
+  if (near) {
+    const label = near.label;
+    if (label) pill(near.x * px, (near.y - 52) * px, label, { bg: 'rgba(242,184,75,.95)', fg: '#231806', bold: true });
+  }
+}
+
+// ====================================================================== player + interaction
+function interactables() {
+  const out = [];
+  for (const w of workers.values()) if (!w.leaving && w.alpha > 0.5) out.push({ kind: 'worker', w, x: w.x, y: w.y, label: 'E  Talk' });
+  out.push({ kind: 'desk', x: CEO.deskPoint.x, y: CEO.deskPoint.y, label: ringing ? 'E  Answer phone' : papers.length ? 'E  Read papers' : 'E  Your desk' });
+  out.push({ kind: 'board', x: CEO.board.x, y: CEO.board.y, label: 'E  Status board on TV' });
+  out.push({ kind: 'fridge', x: CEO.fridge.x, y: CEO.fridge.y, label: 'E  Grab a drink' });
+  out.push({ kind: 'aquarium', x: CEO.aquarium.x, y: CEO.aquarium.y, label: 'E  Feed the fish' });
+  if (!player.seat) for (const st of CEO.sofa) out.push({ kind: 'sofa', seat: st, x: st.x, y: st.y, label: 'E  Sit on the sofa' });
+  for (const p of COFFEE_POINTS) out.push({ kind: 'coffee', x: p.x, y: p.y, label: 'E  Coffee' });
+  return out;
+}
+function nearestInteractable() {
+  let best = null, bd = 26;
+  for (const it of interactables()) {
+    if (dialog && ((it.kind === 'worker' && it.w.id === dialog.wid) || it.kind === dialog.type)) continue;   // already open
+    const d = Math.hypot(it.x - player.x, (it.y - player.y) * 1.2); if (d < bd) { bd = d; best = it; } }
+  return best;
+}
+function canStand(x, y) { return freeAt(x - 4, y) && freeAt(x + 4, y) && freeAt(x, y - 2); }
+function stepPlayer(dt, now) {
+  // walking away from someone you were talking to lets them get back to it (the panel stays open)
+  if (dialog && dialog.wid) { const w = workerById(dialog.wid); if (w && w.paused && Math.hypot(w.x - player.x, w.y - player.y) > 44) w.paused = false; }
+  let dx = 0, dy = 0;
+  if (player.seat) {
+    if (['a', 'd', 'w', 's', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].some(k => keys.has(k))) { player.seat = null; player.y += 14; }
+    else { player.moving = false; return; }
+  }
+  if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) dx += 1;
+  if (keys.has('w') || keys.has('arrowup')) dy -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+  player.moving = !!(dx || dy);
+  if (!player.moving) return;
+  if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
+  const sp = 74 * dt;
+  player.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  if (canStand(player.x + dx * sp, player.y)) player.x += dx * sp;
+  if (canStand(player.x, player.y + dy * sp)) player.y += dy * sp;
+  // friendly hellos when walking past
+  for (const w of workers.values()) {
+    if (w.leaving || now < w.greetCd) continue;
+    if (Math.hypot(w.x - player.x, w.y - player.y) < 30) { w.greetCd = now + 90e3; if (Math.random() < 0.6) w.bubble = { text: rand(PASSING), until: now + 2600 }; }
+  }
+}
+function interact() {
+  const it = nearestInteractable(); if (!it) return;
+  const now = performance.now();
+  if (it.kind === 'worker') openWorker(it.w.id, true);
+  else if (it.kind === 'desk') { if (ringing) openWorker(ringing, true, 'phone'); else openDesk(); }
+  else if (it.kind === 'board') openBoard();
+  else if (it.kind === 'fridge') { player.dir = 'up'; player.act = 'pickup'; player.actUntil = now + 1300; player.bubble = { text: rand(['Ice cold. Perfect.', 'Boss perks.', 'Sparkling water, nice.']), until: now + 2600 }; }
+  else if (it.kind === 'aquarium') { player.dir = 'down'; player.act = 'pickup'; player.actUntil = now + 1300; player.bubble = { text: rand(['There you go, little guys.', 'Dinner time, fish!', 'Nemo looks happy.']), until: now + 2600 }; }
+  else if (it.kind === 'sofa') { const st = it.seat; player.seat = { ...st, x: W('ceo', st.x, 0).x, y: W('ceo', 0, st.y).y, sort: R.ceo.oy + st.sort }; player.x = player.seat.x; player.y = player.seat.y; player.dir = 'up'; player.bubble = { text: 'Ahh. Corner office life.', until: now + 2400 }; }
+  else if (it.kind === 'coffee') { player.dir = 'up'; player.act = 'pickup'; player.actUntil = now + 1300; player.bubble = { text: rand(['Ahh, coffee.', 'Fuel for the boss.', 'Just what I needed.']), until: now + 2600 }; }
+}
+window.addEventListener('keydown', e => {
+  const typing = /^(TEXTAREA|INPUT)$/.test(e.target.tagName);
+  if (e.key === 'Escape') {
+    if (typing) { e.target.blur(); cv.focus(); e.preventDefault(); return; }   // first Esc: back to walking
+    if (dialog) { closeDialog(); e.preventDefault(); } return;
+  }
+  if (typing) return;
+  const k = e.key.toLowerCase();
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); }
+  if ((k === 'e' || k === ' ') && !e.repeat) { interact(); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+cv.addEventListener('click', ev => {
+  const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * WW, y = (ev.clientY - r.top) / r.height * WH;
+  let best = null, bd = 14;
+  for (const w of workers.values()) { const d = Math.hypot(w.x - x, w.y - 14 - y); if (d < bd && !w.leaving) { bd = d; best = w; } }
+  if (best) openWorker(best.id, false); cv.focus();
+});
+
+// ====================================================================== dialogue box
+let chatTimer = null, chatSig = '';
+const workerById = id => workers.get(id);
+function md(src) {
+  const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const lines = String(src).replace(/\r/g, '').split('\n');
+  let html = '', code = null, list = null, table = null;
+  const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
+  const closeTable = () => { if (table) { html += '<table>' + table.map((r, i) => '<tr>' + r.map(c => i ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join('') + '</tr>').join('') + '</table>'; table = null; } };
+  for (const l of lines) {
+    if (/^\s*```/.test(l)) { if (code) { html += `<pre><code>${esc(code.join('\n'))}</code></pre>`; code = null; } else { closeList(); closeTable(); code = []; } continue; }
+    if (code) { code.push(l); continue; }
+    if (/^\s*\|.*\|\s*$/.test(l)) { closeList(); if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) continue; (table = table || []).push(l.trim().slice(1, -1).split('|').map(s => s.trim())); continue; }
+    closeTable();
+    let m;
+    if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; continue; }
+    if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { closeList(); html += '<ol>'; list = 'ol'; } html += `<li>${inline(m[1])}</li>`; continue; }
+    closeList();
+    if ((m = l.match(/^#{1,6}\s+(.*)/))) { html += `<h4>${inline(m[1])}</h4>`; continue; }
+    if (!l.trim()) { html += '<div class="sp"></div>'; continue; }
+    html += `<p>${inline(l)}</p>`;
+  }
+  closeList(); closeTable(); if (code) html += `<pre><code>${esc(code.join('\n'))}</code></pre>`;
+  return html;
+}
+function portrait(w) {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 20; c.className = 'portrait';
+  const who = w || player; const g = c.getContext('2d');
+  const draw = () => who.sheet && g.drawImage(who.sheet, 0, 5, 16, 20, 0, 0, 16, 20);
+  draw(); if (!who.sheet) setTimeout(draw, 300);
+  return c;
+}
+function openShell(head, bodyHtml, opts = {}) {
+  const d = $('dlg'); d.classList.remove('hidden'); resize();
+  d.innerHTML = `<div class="dhead"><span id="pslot"></span><div><div class="dname">${head.name}</div><div class="dsub">${head.sub || ''}</div></div>
+    <button class="xbtn" id="xbtn">Close · Esc</button></div>
+    ${head.greet ? `<div class="greet">${esc(head.greet)}</div>` : ''}
+    <div class="dbody" id="dbody">${bodyHtml}</div>${opts.after || ''}`;
+  $('pslot').replaceWith(portrait(head.w));
+  $('xbtn').onclick = closeDialog;
+}
+function closeDialog() {
+  if (!dialog) return;
+  const w = dialog.wid && workerById(dialog.wid);
+  if (w) { w.paused = false; if (w.data.status === 'blocked') interrupt(w); }
+  dialog = null; clearInterval(chatTimer); chatTimer = null; $('dlg').classList.add('hidden'); cv.focus();
+}
+
+function openWorker(id, greet, via) {
+  const w = workerById(id); if (!w) return;
+  if (dialog) closeDialog();
+  dialog = { type: 'worker', wid: id }; chatSig = '';
+  const now = performance.now(), wd = w.data;
+  // the worker stops and says hi
+  w.paused = true;
+  if (!(w.pose && w.pose.seat)) w.dir = Math.abs(player.x - w.x) > Math.abs(player.y - w.y) ? (player.x > w.x ? 'right' : 'left') : (player.y > w.y ? 'down' : 'up');
+  if (wd.status === 'blocked') w.ack = true;
+  if (ringing === id) ringing = null;
+  dropPaper(w, 'request');
+  const task = short(wd.name, 40), m = mood(w);
+  let line = rand(GREET[m] || GREET[wd.status] || GREET.idle).replace('{t}', task);
+  if (via === 'phone') line = 'Boss! Thanks for picking up. ' + line.replace(/^.*?[!.]\s*/, '');
+  if (greet) w.bubble = { text: line.length > 44 ? line.slice(0, line.indexOf(' ', 30) > 0 ? line.indexOf(' ', 30) : 40) + '…' : line, until: now + 3500 };
+  const room = wd.where === 'local' ? 'Executive Suite' : 'Annex';
+  const sub = `<b>${esc(wd.name)}</b> · ${room} · <span class="st" style="color:${MOOD_COLOR[m]}">${MOOD_LABEL[m]}</span>${wd.startedAt ? ' · started ' + ago(wd.startedAt) : ''}`;
+  if (wd.chat) {
+    openShell({ w, name: esc(w.person), sub, greet: line }, '<div class="empty">Opening the conversation…</div>', { after: `
+      <div class="compose"><textarea id="msg" placeholder="Reply to ${esc(w.person)}…" rows="1"></textarea><button class="primary" id="send">Send</button></div>
+      <div class="hint">Click here to type · Enter sends · Shift+Enter new line · Esc back to walking · goes into its iTerm tab as you${wd.status === 'working' ? ' · it’s busy, so your message will queue' : ''}</div>
+      <div class="actions">${signBtn(w)}<button id="openTerm">Open terminal</button>${wd.webUrl ? `<a class="btn" href="${esc(wd.webUrl)}" target="_blank" rel="noopener">Open on claude.ai</a>` : ''}</div>` });
+    const ta = $('msg');
+    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; });
+    const send = async () => {
+      const text = ta.value.trim(); if (!text) return; $('send').disabled = true;
+      try { await api('/api/send', { method: 'POST', body: JSON.stringify({ pid: wd.pid, text }) }); ta.value = ''; ta.style.height = ''; toast('Sent to ' + w.person); w.bubble = { text: 'On it, boss!', until: performance.now() + 2500 }; setTimeout(loadChat, 1200); }
+      catch (e) { toast(e.message, true); }
+      $('send').disabled = false; ta.focus();
+    };
+    $('send').onclick = send;
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    $('openTerm').onclick = () => api('/api/focus', { method: 'POST', body: JSON.stringify({ pid: wd.pid }) }).then(() => toast('Opened in iTerm')).catch(e => toast(e.message, true));
+    loadChat(); chatTimer = setInterval(loadChat, 2500);
+    cv.focus();
+  } else {
+    const recent = wd.lastPrompt || wd.lastReply
+      ? (wd.lastPrompt ? `<div class="m you">${esc(wd.lastPrompt)}</div>` : '') + (wd.lastReply ? `<div class="m claude"><div class="who">${esc(w.person)}</div>${md(wd.lastReply)}</div>` : '')
+        + `<p class="empty">To reply, open this session on the other machine or in the Claude app${wd.folder ? ` (folder <b>${esc(wd.folder)}</b>)` : ''}.</p>`
+      : `<p class="empty">Remote workers can’t chat from the office yet. Open this session in the Claude app or on claude.ai, and look for <b>${esc(wd.name)}</b>.</p>`;
+    openShell({ w, name: esc(w.person), sub, greet: line + ' I’m working from another machine, so you’ll need to open me in Claude.' },
+      recent,
+      { after: `<div class="actions">${signBtn(w)}<a class="btn primary" href="${esc(wd.webUrl || 'https://claude.ai/code')}" target="_blank" rel="noopener">Open on claude.ai</a></div>` });
+  }
+  bindSign(w);
+}
+
+function signBtn(w) {
+  const m = mood(w);
+  if (m === 'done') return '<button id="signBtn" data-act="unsign">Reopen</button>';
+  if (m === 'question' || m === 'report' || m === 'idle') return '<button class="sign" id="signBtn" data-act="sign">✓ Sign off as done</button>';
+  return '';
+}
+function bindSign(w) {
+  const b = $('signBtn'); if (!b) return;
+  b.onclick = () => { if (b.dataset.act === 'sign') { signOff(w); toast(w.person + '’s report signed'); } else { unsign(w); toast(w.person + ' is back on the open list'); } openWorker(w.id, false); };
+}
+
+async function loadChat() {
+  const w = dialog && workerById(dialog.wid); if (!w || !w.data.chat) return;
+  let res; try { res = await api('/api/transcript?sessionId=' + encodeURIComponent(w.data.sessionId)); } catch { return; }
+  if (!dialog || dialog.wid !== w.id) return;
+  const msgs = (res.messages || []).slice(-40);
+  const sig = msgs.length + '|' + (msgs.at(-1)?.text || '').length;
+  if (sig === chatSig) return; chatSig = sig;
+  const box = $('dbody'); if (!box) return;
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  let html = '', tools = [];
+  const flush = () => { if (tools.length) { html += `<details class="tools"><summary>Used ${tools.length} tool${tools.length > 1 ? 's' : ''}</summary>${tools.map(t => `<div>${esc(t)}</div>`).join('')}</details>`; tools = []; } };
+  for (const m of msgs) {
+    if (m.role === 'tool') { tools.push(m.text); continue; }
+    flush();
+    if (m.role === 'user') html += `<div class="m you">${esc(short(m.text, 700))}</div>`;
+    else html += `<div class="m claude"><div class="who">${esc(w.person)}</div>${md(m.text)}</div>`;
+  }
+  flush();
+  box.innerHTML = html || '<div class="empty">No messages yet.</div>';
+  if (nearBottom || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = 1; }
+}
+
+function rowHtml(w, extra) {
+  return `<div class="row" data-wid="${esc(w.id)}"><span class="dot" style="background:${MOOD_COLOR[mood(w)]}"></span>
+    <span class="t"><b>${esc(w.person)}</b> <span class="s">${esc(short(w.data.name, 40))}</span></span><span class="s">${extra || (w.data.where === 'local' ? 'Executive Suite' : 'Annex')}</span></div>`;
+}
+function bindRows() { document.querySelectorAll('#dlg .row[data-wid]').forEach(r => r.onclick = () => openWorker(r.dataset.wid, false)); }
+function openDesk() {
+  dialog = { type: 'desk' };
+  const order = { request: 0, question: 1, report: 2 };
+  const sorted = [...papers].sort((a, b) => order[a.kind] - order[b.kind] || b.at - a.at);
+  const KIND = { request: 'needs your approval', question: 'has a question', report: 'report ready' };
+  const list = sorted.map(p => { const w = workerById(p.wid); if (!w) return '';
+    const sign = p.kind === 'request' ? '' : `<button class="sign mini" data-sign="${esc(w.id)}">✓ Sign</button>`;
+    return rowHtml(w, KIND[p.kind] + ' · ' + ago(p.at)).replace(/<\/div>$/, sign + '</div>'); }).join('');
+  const fresh = data && data.remoteUpdatedAt;
+  openShell({ name: 'Your desk', sub: 'CEO Office' },
+    `<div class="sec">Papers</div>${list ? `<div class="list">${list}</div>` : '<div class="empty">Nothing on your desk. Nice.</div>'}
+     <div class="sec">Office line</div><div class="empty">${data && data.remoteSource === 'signals' ? `Other devices report in by themselves. Last signal ${ago(fresh)}.` : `Other devices last checked ${ago(fresh)}. Ask the receptionist session to refresh it.`}</div>`,
+    { after: papers.some(p => p.kind !== 'request') ? '<div class="actions"><button id="clearP">✓ Sign everything off</button></div>' : '' });
+  bindRows();
+  document.querySelectorAll('#dlg [data-sign]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const w = workerById(b.dataset.sign); if (w) signOff(w); openDesk(); });
+  const cp = $('clearP'); if (cp) cp.onclick = () => { papers.filter(p => p.kind !== 'request').map(p => workerById(p.wid)).forEach(w => w && signOff(w)); openDesk(); };
+}
+function openBoard() {
+  dialog = { type: 'board' };
+  const all = [...workers.values()].filter(w => !w.leaving);
+  const sect = (st, title) => { const ws = all.filter(w => mood(w) === st); return `<div class="sec">${title} · ${ws.length}</div>` + (ws.length ? `<div class="list">${ws.map(w => rowHtml(w)).join('')}</div>` : '<div class="empty">Nobody.</div>'); };
+  openShell({ name: 'Status board', sub: `${all.length} people in the office` }, MOODS.map(m => sect(m, MOOD_LABEL[m])).join(''));
+  bindRows();
+}
+
+// ====================================================================== header + polling
+function renderTop() {
+  const ws = [...workers.values()].filter(w => !w.leaving), n = m => ws.filter(w => mood(w) === m).length;
+  $('counts').innerHTML = `<span><b>${ws.length}</b> in the office</span>` + MOODS.filter(m => n(m))
+    .map(m => `<span class="${n(m) && ['approval', 'question'].includes(m) ? 'hot' : ''}"><span class="dot" style="background:${MOOD_COLOR[m]}"></span><b>${n(m)}</b> ${MOOD_SHORT[m]}</span>`).join('');
+  const stale = !data.remoteUpdatedAt || Date.now() - data.remoteUpdatedAt > 15 * 60e3;
+  $('fresh').innerHTML = data.remoteSource === 'signals' ? `Other devices: last signal ${ago(data.remoteUpdatedAt)}`
+    : `Other devices: <span class="${stale ? 'stale' : ''}">checked ${ago(data.remoteUpdatedAt)}</span>`;
+}
+async function poll() {
+  try { data = await api('/api/roster'); syncRoster(data); renderTop(); }
+  catch (e) { $('fresh').innerHTML = `<span class="stale">Can’t reach the office server: ${esc(e.message)}</span>`; }
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  stepPlayer(dt, now);
+  for (const w of [...workers.values()]) {
+    stepWorker(w, dt, now);
+    if (w.fadeIn) { w.alpha = Math.min(1, w.alpha + dt * 2); if (w.alpha >= 1) w.fadeIn = false; }
+    if (w.leaving && (w.gone || w.alpha <= 0)) { if (w.gone) { w.alpha -= dt * 2.5; if (w.alpha <= 0) { releaseSpot(w); workers.delete(w.id); } } }
+  }
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+(async () => {
+  try { await document.fonts.load('600 14px Inter'); } catch {}
+  await buildWorld();
+  for (const e of fs_emotes) emoteImgs[e] = await img(`/assets/emotes/emote_${e}.png`);
+  player.sheet = await img('/assets/chars/ceo.png');
+  $('loading').remove(); resize();
+  await poll(); setInterval(poll, 3000); setInterval(() => data && renderTop(), 15000);
+  cv.focus();
+  requestAnimationFrame(loop);
+})();
+var fs_emotes = ['dots', 'exclaim', 'question', 'music', 'heart', 'star'];
+</script>
+</body>
+</html>

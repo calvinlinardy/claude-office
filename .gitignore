@@ -1,0 +1,10 @@
+# Paid pixel-art pack: install your own copy with tools/setup_assets.py (its licence forbids sharing loose files)
+public/assets/
+
+# Your sessions, keys and runtime state
+data/
+
+node_modules/
+.DS_Store
+*.log
+__pycache__/

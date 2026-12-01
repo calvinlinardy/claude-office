@@ -1,0 +1,12 @@
+{
+  "name": "claude-office",
+  "version": "0.1.0",
+  "description": "A pixel-art office where every active Claude Code session is a worker you can walk up to and talk to.",
+  "license": "MIT",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup-assets": "python3 tools/setup_assets.py"
+  },
+  "engines": { "node": ">=18" }
+}
