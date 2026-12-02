@@ -68,6 +68,8 @@ input[type=text]{width:100%;font:inherit;font-size:14px;color:var(--text);backgr
 .fl .s{font-weight:400}
 #hTask{width:100%;height:96px}
 header button{padding:4px 11px;font-size:12.5px}
+.stepper{display:inline-flex;align-items:center;gap:8px;color:var(--text);font-size:12.5px}
+.stepper button{padding:2px 9px;font-size:14px;line-height:1.2}
 .actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 14px}
 .hint{font-size:12px;color:var(--muted);padding:0 16px 8px}
 button,.btn{font:inherit;font-size:13px;font-weight:500;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-block}
@@ -95,7 +97,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#231806
   <div class="counts" id="counts"></div>
   <div class="right">
     <button class="primary" id="hireBtn" title="Open a new iTerm2 tab with Claude Code">+ Hire</button>
-    <button id="guestBtn" title="Visitors who hang out in the break room">Guests: on</button>
+    <span class="stepper" title="Visitors who hang out in the break room"><button id="guestMinus" aria-label="Fewer guests">−</button><span id="guestN">Guests: 2</span><button id="guestPlus" aria-label="More guests">+</button></span>
     <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &nbsp;<kbd>E</kbd> interact &nbsp;<kbd>Esc</kbd> close</span>
     <span id="fresh"></span>
   </div>
@@ -554,11 +556,11 @@ function stepWorker(w, dt, now) {
 }
 
 // ====================================================================== guests
-// Visitors with a "Guest" tag. They only use the break room, never take a desk, and come and go on their own.
+// Visitors with a "Guest" tag. They only use the break room, never take a desk, and stay until you lower the count.
 const guests = [];
-const GUEST_MAX = 3;
+const GUEST_MAX = 8;
 const GUEST_LINES = ['Hi! Just here for the coffee.', 'Nice office you’ve got!', 'Don’t mind me.', 'Is the ping-pong table free?', 'Love the plants in here.', 'Hello! Just visiting.'];
-let guestsOn = true; try { guestsOn = localStorage.getItem('office.guests') !== 'off'; } catch {}
+let guestCount = 2; try { const v = localStorage.getItem('office.guestCount'); if (v != null) guestCount = Math.max(0, Math.min(GUEST_MAX, Number(v) || 0)); } catch {}
 let nextGuestAt = 0;
 const guestDoors = () => { const a = CONNECTORS[1], b = CONNECTORS[2]; return [{ x: a.x + a.w + 10, y: a.y + 8 }, { x: b.x - 10, y: b.y + 8 }]; };
 function spawnGuest(now, instant) {
@@ -566,7 +568,7 @@ function spawnGuest(now, instant) {
   const free = CAST.filter(c => !used.has(c)); if (!free.length) return;
   const door = rand(guestDoors());
   const g = { id: 'guest:' + Math.random().toString(36).slice(2), guest: true, cast: rand(free), x: door.x, y: door.y, dir: 'down', path: [], plan: [],
-    pose: null, moving: false, alpha: instant ? 1 : 0, fadeIn: !instant, visits: 2 + Math.floor(Math.random() * 3), bubble: null, greetCd: 0 };
+    pose: null, moving: false, alpha: instant ? 1 : 0, fadeIn: !instant, bubble: null, greetCd: 0 };
   img(`/assets/chars/${g.cast}.png`).then(i => g.sheet = i);
   img(`/assets/actions/${g.cast}.png`).then(i => g.act = i);
   guests.push(g);
@@ -574,7 +576,7 @@ function spawnGuest(now, instant) {
 }
 function decideGuest(g) {
   releaseSpot(g);
-  if (g.visits-- <= 0 || !guestsOn) {              // time to go home
+  if (g.sendHome) {                                  // only leaves when you lower the guest count
     const d = rand(guestDoors()); g.leaving = true; g.path = findPath(g.x, g.y, d.x, d.y); g.moving = true; g.run = false; return;
   }
   const free = SPOTS.filter(s => s.room === 'break' && !s.by && !s.sleep);
@@ -584,8 +586,8 @@ function decideGuest(g) {
   g.plan = [{ go: [sp.x, sp.y] }, { pose: { anim: sp.anim, dir: sp.dir, seat: sp.seat ? sp : null, dur: between(15e3, 40e3), spot: sp } }];
 }
 function stepGuests(dt, now) {
-  const here = guests.filter(g => !g.leaving).length;
-  if (guestsOn && here < GUEST_MAX && now > nextGuestAt) { spawnGuest(now, false); nextGuestAt = now + between(20e3, 50e3); }
+  const here = guests.filter(g => !g.leaving && !g.sendHome).length;
+  if (here < guestCount && now > nextGuestAt) { spawnGuest(now, false); nextGuestAt = now + between(1500, 4000); }
   for (let i = guests.length - 1; i >= 0; i--) {
     const g = guests[i];
     stepWorker(g, dt, now);
@@ -593,11 +595,12 @@ function stepGuests(dt, now) {
     if (g.gone) { g.alpha -= dt * 2.5; if (g.alpha <= 0) { releaseSpot(g); guests.splice(i, 1); } }
   }
 }
-function setGuests(on) {
-  guestsOn = on; try { localStorage.setItem('office.guests', on ? 'on' : 'off'); } catch {}
-  $('guestBtn').textContent = 'Guests: ' + (on ? 'on' : 'off');
-  if (on) nextGuestAt = 0;
-  else for (const g of guests) if (!g.leaving) { interrupt(g); decideGuest(g); }
+function setGuests(n) {
+  guestCount = Math.max(0, Math.min(GUEST_MAX, n)); try { localStorage.setItem('office.guestCount', guestCount); } catch {}
+  $('guestN').textContent = 'Guests: ' + guestCount;
+  $('guestMinus').disabled = guestCount === 0; $('guestPlus').disabled = guestCount === GUEST_MAX;
+  const staying = guests.filter(g => !g.leaving && !g.sendHome);
+  for (const g of staying.slice(guestCount)) { g.sendHome = true; interrupt(g); decideGuest(g); }   // the newest ones head home
 }
 
 // ====================================================================== roster sync
@@ -924,7 +927,13 @@ cv.addEventListener('click', ev => {
   const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * WW, y = (ev.clientY - r.top) / r.height * WH;
   let best = null, bd = 14;
   for (const w of workers.values()) { const d = Math.hypot(w.x - x, w.y - 14 - y); if (d < bd && !w.leaving) { bd = d; best = w; } }
-  if (best) openWorker(best.id, false); cv.focus();
+  if (best) openWorker(best.id, false); else if (dialog) closeDialog();   // clicking the map closes the panel
+  cv.focus();
+});
+// clicking anywhere else outside the panel closes it too (header buttons keep working)
+document.addEventListener('mousedown', ev => {
+  if (!dialog || ev.target === cv || $('dlg').contains(ev.target) || ev.target.closest('button, a, input, textarea')) return;
+  closeDialog();
 });
 
 // ====================================================================== dialogue box
@@ -1132,9 +1141,10 @@ function loop(now) {
   $('loading').remove(); resize();
   await poll(); setInterval(poll, 3000);
   $('hireBtn').onclick = () => { openHire(); };
-  $('guestBtn').onclick = () => { setGuests(!guestsOn); cv.focus(); };
-  setGuests(guestsOn);
-  if (guestsOn) { const t0 = performance.now(); spawnGuest(t0, true); spawnGuest(t0, true); nextGuestAt = t0 + between(20e3, 40e3); } setInterval(() => data && renderTop(), 15000);
+  $('guestMinus').onclick = () => { setGuests(guestCount - 1); cv.focus(); };
+  $('guestPlus').onclick = () => { setGuests(guestCount + 1); cv.focus(); };
+  setGuests(guestCount);
+  { const t0 = performance.now(); for (let i = 0; i < guestCount; i++) spawnGuest(t0, true); nextGuestAt = t0; } setInterval(() => data && renderTop(), 15000);
   cv.focus();
   requestAnimationFrame(loop);
 })();

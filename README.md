@@ -53,7 +53,7 @@ Walk up and press **E** to read the conversation. Replies are typed straight int
 Press **+ Hire**, pick a project folder and (optionally) a first task. A new iTerm2 tab opens with Claude Code running, and the new worker walks in to find a desk.
 
 ### ☕ Guests
-Visitors with a **Guest** tag drop by the break room for coffee and ping-pong, so the office never feels empty. They never use the office rooms, and you can switch them off in the header.
+Visitors with a **Guest** tag hang out in the break room with coffee and ping-pong, so the office never feels empty. They never use the office rooms. Set how many (0–8) with the **− / +** buttons in the header.
 
 ### 🌙 Day and night
 The windows follow your local time. At night the lamps, screens and aquarium glow.
@@ -98,7 +98,7 @@ Then open **<http://127.0.0.1:4777>**. Add `?demo` to the URL to see the office 
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / arrows | walk |
 | <kbd>E</kbd> / <kbd>Space</kbd> | talk, read your desk, answer the phone, sit in your chair or on the sofa, feed the fish |
 | Click | open a worker's panel |
-| <kbd>Esc</kbd> | leave the reply box, then close the panel |
+| <kbd>Esc</kbd> / click outside | leave the reply box, then close the panel |
 | **+ Hire** | start a new Claude Code session in a new iTerm2 tab |
 
 ## How it works
