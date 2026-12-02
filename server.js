@@ -160,20 +160,21 @@ function roster() {
     const meta = a.pid ? sessionMeta(a.pid) : {};
     const file = transcriptPath(a.sessionId, a.cwd);
     const info = file ? sessionTitle(file) : { title: null, userMsgs: 0 };
-    if (!info.userMsgs) continue;                         // no real conversation yet
+    const hired = hires.find(h => h.cwd === a.cwd && (a.startedAt || 0) >= h.at - 5000 && (a.startedAt || 0) <= h.at + 120000);
+    if (!info.userMsgs && !hired) continue;               // no real conversation yet (new hires still show up)
     const title = info.title;
     const derived = a.kind !== 'background' && (meta.nameSource === 'derived' || !meta.nameSource);
     const raw = a.status || a.state || 'idle';
     workers.push({
       id: 'local:' + (a.sessionId || a.id),
       where: 'local',
-      name: derived && title ? title : (a.name || title || 'Session'),
+      name: !info.userMsgs ? 'New hire, waiting for a first task' : derived && title ? title : (a.name || title || 'Session'),
       handle: a.name || a.id, kind: a.kind,
       status: normStatus(raw), rawStatus: raw,
       pid: a.pid || null, bgId: a.kind === 'background' ? a.id : null,
       sessionId: a.sessionId || null, cwd: a.cwd || null, startedAt: a.startedAt || null,
       webUrl: meta.bridgeSessionId ? 'https://claude.ai/code/' + meta.bridgeSessionId : null,
-      chat: a.kind === 'interactive' && !!file,
+      chat: a.kind === 'interactive' && (!!file || !!hired),
       replyAt: info.replyAt || 0, replyQ: !!info.replyQ,
     });
   }
@@ -243,6 +244,31 @@ on run argv
   end tell
   return "ok"
 end run`;
+
+// Hire: open a new iTerm2 tab (or window) in a folder and start Claude Code there
+const HIRE_SCRIPT = `
+on run argv
+  tell application "iTerm2"
+    if (count of windows) is 0 then
+      set w to (create window with default profile)
+    else
+      set w to current window
+      tell w to create tab with default profile
+    end if
+    tell current session of w to write text (item 1 of argv)
+  end tell
+  return "ok"
+end run`;
+const hires = [];                       // {cwd, at}: sessions started from the office show up before their first message
+const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+function resolveDir(d) {
+  d = String(d || '').trim() || HOME;
+  if (d === '~' || d.startsWith('~/')) d = path.join(HOME, d.slice(1));
+  if (!path.isAbsolute(d)) d = path.join(HOME, d);
+  d = path.resolve(d);
+  try { if (fs.statSync(d).isDirectory()) return fs.realpathSync(d); } catch {}
+  return null;
+}
 
 const findLocal = (pred) => local.list.find(pred);
 
@@ -317,6 +343,24 @@ const server = http.createServer(async (req, res) => {
       if (r.err) return send(res, 500, { error: r.errOut || r.err.message });
       if (r.out !== 'ok') return send(res, 404, { error: 'This session is not in an iTerm2 tab' });
       return send(res, 200, { ok: true });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/folders') {
+      const seen = new Set([...hires.map(h => h.cwd).reverse(), ...local.list.filter(a => a.kind === 'interactive').map(a => a.cwd), HOME].filter(Boolean));
+      return send(res, 200, { folders: [...seen].slice(0, 12).map(f => f.startsWith(HOME) ? '~' + f.slice(HOME.length) : f), home: '~' });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/hire') {
+      const { folder, task } = await readBody(req);
+      const dir = resolveDir(folder);
+      if (!dir) return send(res, 400, { error: 'That folder doesn’t exist' });
+      const t = String(task || '').replace(/\r\n?/g, '\n').trim();
+      if (t.length > 4000) return send(res, 400, { error: 'task too long' });
+      const cmd = `cd ${shq(dir)} && ${shq(CLAUDE_BIN)}` + (t ? ' ' + shq(t) : '');
+      const r = await run('osascript', ['-e', HIRE_SCRIPT, cmd], 15000);
+      if (r.err) return send(res, 500, { error: r.errOut || r.err.message });
+      hires.push({ cwd: dir, at: Date.now() }); if (hires.length > 20) hires.shift();
+      return send(res, 200, { ok: true, cwd: dir });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/attach') {

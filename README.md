@@ -49,6 +49,12 @@ A worker who needs approval waits at your door, phones your desk, leaves a note 
 ### 💬 Talk without leaving the office
 Walk up and press **E** to read the conversation. Replies are typed straight into the session's iTerm2 tab.
 
+### ➕ Hire from the office
+Press **+ Hire**, pick a project folder and (optionally) a first task. A new iTerm2 tab opens with Claude Code running, and the new worker walks in to find a desk.
+
+### ☕ Guests
+Visitors with a **Guest** tag drop by the break room for coffee and ping-pong, so the office never feels empty. They never use the office rooms, and you can switch them off in the header.
+
 ### 🌙 Day and night
 The windows follow your local time. At night the lamps, screens and aquarium glow.
 
@@ -90,9 +96,10 @@ Then open **<http://127.0.0.1:4777>**. Add `?demo` to the URL to see the office 
 | Key | Action |
 |---|---|
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / arrows | walk |
-| <kbd>E</kbd> / <kbd>Space</kbd> | talk, read your desk, answer the phone, sit, feed the fish |
+| <kbd>E</kbd> / <kbd>Space</kbd> | talk, read your desk, answer the phone, sit in your chair or on the sofa, feed the fish |
 | Click | open a worker's panel |
 | <kbd>Esc</kbd> | leave the reply box, then close the panel |
+| **+ Hire** | start a new Claude Code session in a new iTerm2 tab |
 
 ## How it works
 
@@ -107,7 +114,8 @@ flowchart LR
 - The server lists the Claude Code sessions running on this Mac with `claude agents --json`, and reads each session's title and conversation from its local transcript.
 - Background sessions and sessions with no real conversation yet are left out.
 - Replies are typed into the session's own iTerm2 tab, exactly as if you typed them.
-- Nothing leaves your machine, and no Claude tokens are used: the office only reads what Claude Code already writes to disk.
+- **+ Hire** opens a new iTerm2 tab, `cd`s into the folder you chose and runs `claude` (with your first task, if you gave one).
+- Nothing leaves your machine, and the office itself uses no Claude tokens: it only reads what Claude Code already writes to disk. (Hired workers are normal Claude Code sessions.)
 
 > **Scope:** Claude Office shows the sessions on the machine it runs on. Sessions on other computers or in Remote Control aren't shown, since there's no public API for them.
 
