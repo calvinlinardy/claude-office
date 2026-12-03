@@ -1110,7 +1110,7 @@ function openWorker(id, greet, via) {
   if (via === 'phone') line = 'Boss! Thanks for picking up. ' + line.replace(/^.*?[!.]\s*/, '');
   if (greet) w.bubble = { text: line.length > 44 ? line.slice(0, line.indexOf(' ', 30) > 0 ? line.indexOf(' ', 30) : 40) + '…' : line, until: now + 3500 };
   const room = ROOM_NAME[homeRoom(w)];
-  const sub = `<b>${esc(wd.name)}</b> · ${isMgr(w) ? 'Office manager · ' : ''}${room} · <span class="st" style="color:${MOOD_COLOR[m]}">${MOOD_LABEL[m]}</span>${wd.startedAt ? ' · started ' + ago(wd.startedAt) : ''}`;
+  const sub = `<b>${esc(wd.name)}</b> · ${isMgr(w) ? 'Office manager · ' : ''}${room} · <span class="st" style="color:${MOOD_COLOR[m]}">${MOOD_LABEL[m]}</span>${wd.inMenu ? ' · has a menu open in the terminal' : ''}${wd.startedAt ? ' · started ' + ago(wd.startedAt) : ''}`;
   if (wd.chat) {
     openShell({ w, name: esc(w.person), sub, greet: line }, '<div class="empty">Opening the conversation…</div>', { after: `
       <div class="atts" id="atts"></div>

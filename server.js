@@ -81,8 +81,13 @@ function sessionTitle(file) {
     if (c && c.mtime === mtime) return c.info;
     const { entries } = readTail(file, 600_000);
     let title = null, custom = null, userMsgs = 0, lastUserAt = 0, replyAt = 0, replyText = '';
+    const pending = new Set(); let turnEnded = false;    // tools still waiting for a result; did the last turn finish?
     for (const e of entries) {
       const at = Date.parse(e.timestamp || '') || 0;
+      if (e.type === 'assistant' && Array.isArray(e.message?.content)) for (const b of e.message.content) if (b.type === 'tool_use') { pending.add(b.id); turnEnded = false; }
+      if (e.type === 'user' && Array.isArray(e.message?.content)) for (const b of e.message.content) if (b.type === 'tool_result') pending.delete(b.tool_use_id);
+      if (e.type === 'user' && !e.isMeta && !(Array.isArray(e.message?.content) && e.message.content.some(b => b.type === 'tool_result'))) turnEnded = false;
+      if (e.type === 'system' && e.subtype === 'turn_duration') turnEnded = true;
       if (e.type === 'assistant' && Array.isArray(e.message?.content) && e.message.content.some(b => b.type === 'text' && b.text?.trim())) { replyAt = at; replyText = e.message.content.filter(b => b.type === 'text').map(b => b.text).join('\n'); }
       if (e.type === 'ai-title' && e.aiTitle) title = e.aiTitle;
       if (e.type === 'custom-title' && (e.customTitle || e.title)) custom = e.customTitle || e.title;
@@ -106,7 +111,7 @@ function sessionTitle(file) {
       }
     }
     if (userMsgs) hasChat.add(file);
-    const info = { title: custom || title, userMsgs, replyAt, replyQ: replyAt ? asksQuestion(replyText) : false };
+    const info = { title: custom || title, userMsgs, replyAt, replyQ: replyAt ? asksQuestion(replyText) : false, idleTurn: turnEnded && !pending.size };
     titleCache.set(file, { mtime, info });
     return info;
   } catch { return { title: null, userMsgs: 0 }; }
@@ -177,12 +182,16 @@ function roster() {
     const title = info.title;
     const derived = a.kind !== 'background' && (meta.nameSource === 'derived' || !meta.nameSource);
     const raw = a.status || a.state || 'idle';
+    // "waiting" also covers menus like /usage or /model. A real permission prompt always has a tool waiting for its result,
+    // so if the last turn finished with nothing pending, the session is just sitting in a menu.
+    let status = normStatus(raw), inMenu = false;
+    if (status === 'blocked' && info.idleTurn) { status = 'idle'; inMenu = true; }
     workers.push({
       id: 'local:' + (a.sessionId || a.id),
       where: 'local',
       name: !info.userMsgs ? 'New hire, waiting for a first task' : derived && title ? title : (a.name || title || 'Session'),
       handle: a.name || a.id, kind: a.kind,
-      status: normStatus(raw), rawStatus: raw,
+      status, rawStatus: raw, inMenu,
       pid: a.pid || null, bgId: a.kind === 'background' ? a.id : null,
       sessionId: a.sessionId || null, cwd: a.cwd || null, startedAt: a.startedAt || null,
       webUrl: meta.bridgeSessionId ? 'https://claude.ai/code/' + meta.bridgeSessionId : null,
