@@ -1,5 +1,5 @@
 {
-  "name": "claude-office",
+  "name": "corner-office",
   "version": "0.1.0",
   "description": "A pixel-art office where every active Claude Code session is a worker you can walk up to and talk to.",
   "license": "MIT",

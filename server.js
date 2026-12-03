@@ -1,4 +1,4 @@
-// Claude Office — local server. The office UI binds to 127.0.0.1 only.
+// Corner Office — local server. The office UI binds to 127.0.0.1 only.
 // Run: node server.js   then open http://127.0.0.1:4777
 const http = require('http');
 const fs = require('fs');
@@ -314,7 +314,7 @@ function usage() {
 }
 
 // ---------- pasted images: saved to a temp folder, the path goes into your message ----------
-const IMG_DIR = path.join(os.tmpdir(), 'claude-office-images');
+const IMG_DIR = path.join(os.tmpdir(), 'corner-office-images');
 try {                                                           // tidy up images older than a week
   for (const f of fs.readdirSync(IMG_DIR)) { const p = path.join(IMG_DIR, f); if (Date.now() - fs.statSync(p).mtimeMs > 7 * 864e5) fs.unlinkSync(p); }
 } catch {}
@@ -468,7 +468,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Claude Office running → http://${HOST}:${PORT}`);
+  console.log(`Corner Office running → http://${HOST}:${PORT}`);
 });
 
 

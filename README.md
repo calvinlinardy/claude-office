@@ -1,6 +1,6 @@
 <div align="center">
 
-# Claude Office
+# Corner Office
 
 **A pixel-art office for your Claude Code sessions.**
 Every active session is a worker. Walk around as the boss, see who's busy, who's done and who needs you, and talk to them.
@@ -10,7 +10,7 @@ Every active session is a worker. Walk around as the boss, see who's busy, who's
 ![Node 18+](https://img.shields.io/badge/node-18%2B-6fd39a?style=flat-square&logo=node.js&logoColor=white)
 ![No dependencies](https://img.shields.io/badge/dependencies-0-93a6cc?style=flat-square)
 
-<img src="docs/screenshots/office-day.png" alt="The office during the day: CEO office, Executive Suite, Break Room and Meeting Room with workers" width="100%">
+<img src="docs/screenshots/office-day.png" alt="The office during the day: CEO office with the office manager, Executive Suite, Break Room with guests, and Meeting Room" width="100%">
 
 <sub>Unofficial fan project. Not affiliated with or endorsed by Anthropic.</sub>
 
@@ -20,7 +20,7 @@ Every active session is a worker. Walk around as the boss, see who's busy, who's
 
 ## Why
 
-When you run several Claude Code sessions at once, it's easy to lose track of which one finished, which one is waiting on a question, and which one is stuck on a permission prompt. Claude Office turns that into something you can see at a glance: an office where your sessions are people.
+When you run several Claude Code sessions at once, it's easy to lose track of which one finished, which one is waiting on a question, and which one is stuck on a permission prompt. Corner Office turns that into something you can see at a glance: an office where your sessions are people.
 
 ## Features
 
@@ -77,13 +77,13 @@ The windows follow your local time. At night the lamps, screens and aquarium glo
 
 Click a worker (or press **E** next to them) to see the session, the latest conversation with tool calls folded away, and a reply box. You can keep walking around with the panel open.
 
-<img src="docs/screenshots/worker-panel.png" alt="Worker panel showing a conversation about release notes, with a reply box and Sign off button" width="100%">
+<img src="docs/screenshots/worker-panel.png" alt="Worker panel showing a conversation about release notes, with a reply box, Sign off button and the plan usage panel" width="100%">
 
 ## Quick start
 
 ```bash
-git clone https://github.com/calvinlinardy/claude-office.git
-cd claude-office
+git clone https://github.com/calvinlinardy/corner-office.git
+cd corner-office
 npm start
 ```
 
@@ -128,7 +128,7 @@ flowchart LR
 - **+ Hire** opens a new iTerm2 tab, `cd`s into the folder you chose and runs `claude` (with your first task, if you gave one).
 - Nothing leaves your machine, and the office itself uses no Claude tokens: it only reads what Claude Code already writes to disk. (Hired workers are normal Claude Code sessions.)
 
-> **Scope:** Claude Office shows the sessions on the machine it runs on. Sessions on other computers or in Remote Control aren't shown, since there's no public API for them.
+> **Scope:** Corner Office shows the sessions on the machine it runs on. Sessions on other computers or in Remote Control aren't shown, since there's no public API for them.
 
 ## Privacy and security
 

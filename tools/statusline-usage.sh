@@ -1,4 +1,4 @@
-# Claude Office: share your plan usage (5-hour session + weekly) with the office.
+# Corner Office: share your plan usage (5-hour session + weekly) with the office.
 # Paste these two lines into your status line script, right after it reads its input:  input=$(cat)
 # Claude Code includes `rate_limits` in the status line JSON for Pro and Max plans. This saves it to
 # ~/.claude/office-usage.json, which the office reads. It doesn't change what your status line shows.
