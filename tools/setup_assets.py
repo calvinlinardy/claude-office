@@ -71,21 +71,6 @@ def main():
         ceo = im if ceo is None else Image.alpha_composite(ceo, im)
     ceo.save(os.path.join(OUT, 'chars', 'ceo.png'))
 
-    # the office manager: the pack's suited manager, with the navy suit recoloured black (walk + typing sheets)
-    navy, black = (Image.open(os.path.join(L, f'outfit_suit_{c}.png')).convert('RGBA') for c in ('navy', 'black'))
-    swap = {}
-    for xy in ((x, y) for x in range(navy.width) for y in range(navy.height)):
-        a, b = navy.getpixel(xy), black.getpixel(xy)
-        if a[3] and a != b: swap.setdefault(a, {}).setdefault(b, 0); swap[a][b] += 1
-    swap = {k: max(v, key=v.get) for k, v in swap.items()}
-    for src, dst in [(os.path.join(pack, 'characters', 'premade', 'npc_manager.png'), os.path.join(OUT, 'chars', 'assistant.png')),
-                     (os.path.join(pack, 'office_actions', 'sheets', 'npc_manager.png'), os.path.join(OUT, 'actions', 'assistant.png'))]:
-        im = Image.open(src).convert('RGBA'); px = im.load()
-        for x in range(im.width):
-            for y in range(im.height):
-                if px[x, y] in swap: px[x, y] = swap[px[x, y]]
-        im.save(dst)
-
     # the custom CEO suite, night windows and light overlays
     subprocess.run([sys.executable, '-I', os.path.join(HERE, 'build_ceo.py'), pack], check=True)
     print('assets installed:', ', '.join(f'{k} {v}' for k, v in counts.items()), f'| {len(scenes)} scenes + ceo_suite')

@@ -28,7 +28,7 @@ for s in SCENES:
         want.add(f"sprites/{it['name']}.png")
         if it.get('anim') and it['anim'] != 'elevator_open': want.add(f"anims/{it['anim']}.png")
         if re.match(r'^window_(wide|city|blinds|curtains)$', it['name']): want.add(f"sprites/{it['name']}_night.png")
-want |= {'sprites/phone_desk.png', 'sprites/paper_stack.png', 'anims/phone_ringing.png', 'chars/ceo.png', 'chars/assistant.png', 'actions/assistant.png'}
+want |= {'sprites/phone_desk.png', 'sprites/paper_stack.png', 'anims/phone_ringing.png', 'chars/ceo.png'}
 want |= {f'chars/{c}.png' for c in cast} | {f'actions/{c}.png' for c in cast}
 want |= {f'emotes/emote_{e}.png' for e in emotes}
 want |= {f'light/{n}.png' for n in ['light_sunbeam', 'light_lamp_glow', 'light_screen_glow', 'light_ceiling_pool']}

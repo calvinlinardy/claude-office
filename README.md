@@ -50,10 +50,10 @@ A worker who needs approval waits at your door, phones your desk, leaves a note 
 Walk up and press **E** to read the conversation. Replies are typed straight into the session's iTerm2 tab. Paste or drop images (⌘V) and use **/** commands with autocomplete, just like in the terminal.
 
 ### 📊 Plan usage
-Your 5-hour session and weekly usage bars sit in the corner of the office (setup below).
+Your current session and weekly usage, styled like Claude Code's `/usage`, sit in the corner of the office (setup below).
 
 ### 🗂️ Your office manager
-Claude, your office manager, sits at her own desk in the corner of your office. She tells you when someone new needs you, and pressing **E** next to her gives you a briefing: who needs you, which reports are waiting, who's working, plus quick buttons to hire or open the status board.
+Pick any worker and press **Make office manager** in their panel. They move to the desk in the corner of your office and stay in your office. They work at their desk and stretch their legs at the fridge, the fish tank or the sofa. They tell you when someone needs you and open with a briefing when you talk to them. Their name tag is coral.
 
 ### ➕ Hire from the office
 Press **+ Hire**, pick a project folder and (optionally) a first task. A new iTerm2 tab opens with Claude Code running, and the new worker walks in to find a desk.

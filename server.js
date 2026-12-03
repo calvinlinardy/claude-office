@@ -284,6 +284,15 @@ function resolveDir(d) {
 
 const findLocal = (pred) => local.list.find(pred);
 
+// ---------- office manager: which session gets the desk in your office (kept by pid too, so /clear keeps the job)
+const SETTINGS_FILE = path.join(CLAUDE_DIR, 'office-settings.json');
+const readSettings = () => { try { return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); } catch { return {}; } };
+function managerSid() {
+  const m = readSettings().manager; if (!m) return null;
+  const byPid = m.pid && local.list.find(a => a.pid === m.pid && a.kind === 'interactive');
+  return byPid ? byPid.sessionId : m.sessionId || null;
+}
+
 // ---------- plan usage (5-hour session + weekly), written by your status line script (see README) ----------
 const USAGE_FILE = path.join(CLAUDE_DIR, 'office-usage.json');
 function usage() {
@@ -348,7 +357,20 @@ const server = http.createServer(async (req, res) => {
   if (req.headers['x-office-token'] !== TOKEN) return send(res, 401, { error: 'bad token — reload the page' });
 
   try {
-    if (req.method === 'GET' && url.pathname === '/api/roster') return send(res, 200, { ...roster(), usage: usage() });
+    if (req.method === 'GET' && url.pathname === '/api/roster') return send(res, 200, { ...roster(), usage: usage(), manager: managerSid() });
+
+    if (req.method === 'POST' && url.pathname === '/api/manager') {
+      const { sessionId } = await readBody(req);
+      const st = readSettings();
+      if (!sessionId) delete st.manager;
+      else {
+        const a = findLocal((x) => x.sessionId === sessionId && x.kind === 'interactive');
+        if (!a) return send(res, 404, { error: 'session not active' });
+        st.manager = { sessionId, pid: a.pid || null };
+      }
+      fs.writeFileSync(SETTINGS_FILE, JSON.stringify(st, null, 2));
+      return send(res, 200, { ok: true });
+    }
 
     if (req.method === 'POST' && url.pathname === '/api/image') {
       const { data } = await readBody(req, 30_000_000);
