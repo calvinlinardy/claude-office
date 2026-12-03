@@ -86,6 +86,28 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#231806
 .row .s{font-size:12px;color:var(--muted)}
 .sec{font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
 .empty{color:var(--muted);font-size:13.5px;padding:6px 0}
+/* pasted images, slash-command menu, command output */
+.atts{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px}
+.atts:empty{display:none}
+.att{position:relative;width:56px;height:56px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:#121017}
+.att img{width:100%;height:100%;object-fit:cover}
+.att button{position:absolute;top:2px;right:2px;padding:0 5px;font-size:11px;line-height:16px;border-radius:4px;background:rgba(0,0,0,.7)}
+.att.loading{opacity:.5}
+.composewrap{position:relative}
+.slash{position:absolute;left:16px;right:16px;bottom:100%;margin-bottom:4px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);max-height:260px;overflow-y:auto;padding:4px;z-index:3}
+.slash div{display:flex;gap:10px;align-items:baseline;padding:6px 9px;border-radius:5px;cursor:pointer;font-size:13px}
+.slash div b{font-family:ui-monospace,Menlo,monospace;font-weight:600;color:var(--text)}
+.slash div span{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slash div.on,.slash div:hover{background:#3a3347}
+.m.sys pre{margin:0;background:#14121a;border-left:3px solid var(--line);color:var(--muted);white-space:pre-wrap;font-size:12px;padding:8px 10px;border-radius:4px}
+/* plan usage, bottom-left corner */
+.usage{position:fixed;left:16px;bottom:12px;background:rgba(23,21,29,.92);border:1px solid var(--line);border-radius:8px;padding:8px 12px;
+  font-size:12px;color:var(--muted);display:grid;grid-template-columns:auto 90px auto;gap:5px 10px;align-items:center;z-index:2}
+.usage.hidden{display:none}
+.usage b{color:var(--text);font-weight:600}
+.usage .bar{height:6px;border-radius:3px;background:#2e2939;overflow:hidden}
+.usage .bar i{display:block;height:100%;border-radius:3px}
 #toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--accent);border-radius:6px;padding:8px 14px;display:none;z-index:9;font-size:13.5px}
 #toast.err{border-color:#ff7b72}
 #loading{color:var(--muted);text-align:center;padding:80px 0}
@@ -108,6 +130,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#231806
   <div class="dlg hidden" id="dlg"></div>
 </div>
 <div id="toast"></div>
+<div id="usage" class="usage hidden" title="Your Claude plan usage, from Claude Code's status line"></div>
 
 <script>
 'use strict';
@@ -132,7 +155,9 @@ function demoApi(p, opt) {
     W('invoice', 'Invoice PDF parser', 'idle', { replyAt: now - 40 * m }),
     W('api-docs', 'API docs cleanup', 'idle', { replyAt: now - 3 * 3600e3 }),
     W('tokens', 'Design tokens audit', 'working'), ...DEMO_HIRES,
-  ] });
+  ], usage: { session: { pct: 23, resetsAt: now + 134 * m }, week: { pct: 41, resetsAt: now + 3 * 864e5 }, at: now } });
+  if (p.startsWith('/api/image')) return Promise.resolve({ path: '/tmp/claude-office-images/demo.png' });
+  if (p.startsWith('/api/commands')) return Promise.resolve({ commands: [{ name: 'release-notes', desc: 'your command' }] });
   if (p.startsWith('/api/folders')) return Promise.resolve({ folders: ['~/projects/web-app', '~/projects/mobile', '~'] });
   if (p.startsWith('/api/hire')) { const n = DEMO_HIRES.length + 1, b = JSON.parse(opt.body);
     DEMO_HIRES.push(W('hire-' + n, b.task ? short(b.task, 40) : 'New hire, waiting for a first task', b.task ? 'working' : 'idle', { startedAt: now })); return Promise.resolve({ ok: true }); }
@@ -1078,19 +1103,69 @@ function openWorker(id, greet, via) {
   const sub = `<b>${esc(wd.name)}</b> · ${room} · <span class="st" style="color:${MOOD_COLOR[m]}">${MOOD_LABEL[m]}</span>${wd.startedAt ? ' · started ' + ago(wd.startedAt) : ''}`;
   if (wd.chat) {
     openShell({ w, name: esc(w.person), sub, greet: line }, '<div class="empty">Opening the conversation…</div>', { after: `
-      <div class="compose"><textarea id="msg" placeholder="Reply to ${esc(w.person)}…" rows="1"></textarea><button class="primary" id="send">Send</button></div>
-      <div class="hint">Click here to type · Enter sends · Shift+Enter new line · Esc back to walking · goes into its iTerm tab as you${wd.status === 'working' ? ' · it’s busy, so your message will queue' : ''}</div>
+      <div class="atts" id="atts"></div>
+      <div class="composewrap"><div class="slash" id="slash" hidden></div>
+      <div class="compose"><textarea id="msg" placeholder="Reply to ${esc(w.person)}…  (/ for commands, ⌘V to paste an image)" rows="1"></textarea><button class="primary" id="send">Send</button></div></div>
+      <div class="hint">Enter sends · Shift+Enter new line · Esc back to walking · goes into its iTerm tab as you${wd.status === 'working' ? ' · it’s busy, so your message will queue' : ''}</div>
       <div class="actions">${signBtn(w)}<button id="openTerm">Open terminal</button>${wd.webUrl ? `<a class="btn" href="${esc(wd.webUrl)}" target="_blank" rel="noopener">Open on claude.ai</a>` : ''}</div>` });
     const ta = $('msg');
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; });
+    const atts = [];                                    // pasted images: {path, url, el}
+    const addImage = async (file) => {
+      if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return toast('Only PNG, JPEG, GIF or WebP images', true);
+      const url = URL.createObjectURL(file), el = document.createElement('div');
+      el.className = 'att loading'; el.innerHTML = `<img src="${url}" alt=""><button title="Remove">×</button>`; $('atts').appendChild(el);
+      const a = { url, el, path: null }; atts.push(a);
+      el.querySelector('button').onclick = () => { atts.splice(atts.indexOf(a), 1); el.remove(); URL.revokeObjectURL(url); };
+      try {
+        const data = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+        a.path = (await api('/api/image', { method: 'POST', body: JSON.stringify({ data }) })).path; el.classList.remove('loading');
+      } catch (e) { toast('Couldn’t attach image: ' + e.message, true); el.remove(); atts.splice(atts.indexOf(a), 1); }
+    };
+    ta.addEventListener('paste', e => { const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); files.forEach(addImage); } });
+    $('dlg').ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); };
+    $('dlg').ondrop = e => { const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); files.forEach(addImage); ta.focus(); } };
     const send = async () => {
-      const text = ta.value.trim(); if (!text) return; $('send').disabled = true;
-      try { await api('/api/send', { method: 'POST', body: JSON.stringify({ pid: wd.pid, text }) }); ta.value = ''; ta.style.height = ''; w.lastTalk = Date.now(); toast('Sent to ' + w.person); w.bubble = { text: 'On it, boss!', until: performance.now() + 2500 }; setTimeout(loadChat, 1200); }
-      catch (e) { toast(e.message, true); }
+      if (atts.some(a => !a.path)) return toast('Image still attaching…');
+      const typed = ta.value.trim(), text = [typed, ...atts.map(a => a.path)].filter(Boolean).join(' ');
+      if (!text) return; $('send').disabled = true;
+      const cmd = (typed.match(/^\/([\w:-]+)/) || [])[1];
+      try {
+        await api('/api/send', { method: 'POST', body: JSON.stringify({ pid: wd.pid, text }) });
+        ta.value = ''; ta.style.height = ''; atts.splice(0).forEach(a => { a.el.remove(); URL.revokeObjectURL(a.url); }); w.lastTalk = Date.now();
+        if (cmd && TERM_CMDS.has(cmd)) {               // menus like /model or /usage only show in the terminal
+          api('/api/focus', { method: 'POST', body: JSON.stringify({ pid: wd.pid }) }).catch(() => {});
+          toast(`/${cmd} opens a menu: switched to ${w.person}’s iTerm tab`);
+        } else { toast('Sent to ' + w.person); w.bubble = { text: cmd ? 'Running /' + cmd + ', boss.' : 'On it, boss!', until: performance.now() + 2500 }; }
+        setTimeout(loadChat, 1200);
+      } catch (e) { toast(e.message, true); }
       $('send').disabled = false; ta.focus();
     };
     $('send').onclick = send;
-    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    // slash-command menu, like typing / in the terminal
+    const menu = $('slash'); let picks = [], sel = 0;
+    const userCmds = cmdCache[wd.sessionId] || (cmdCache[wd.sessionId] = api('/api/commands?sessionId=' + encodeURIComponent(wd.sessionId || '')).then(r => r.commands).catch(() => []));
+    const showMenu = async () => {
+      const m = ta.value.match(/^\/([\w:-]*)$/); if (!m) { menu.hidden = true; return; }
+      const all = [...BUILTIN_CMDS, ...(await userCmds)], q = m[1].toLowerCase();
+      picks = all.filter(c => c.name.toLowerCase().startsWith(q)).concat(all.filter(c => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q))).slice(0, 40);
+      if (!picks.length) { menu.hidden = true; return; }
+      sel = Math.min(sel, picks.length - 1);
+      menu.innerHTML = picks.map((c, i) => `<div class="${i === sel ? 'on' : ''}" data-i="${i}"><b>/${esc(c.name)}</b><span>${esc(c.desc)}</span></div>`).join('');
+      menu.hidden = false; menu.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+      menu.querySelectorAll('[data-i]').forEach(d => d.onmousedown = ev => { ev.preventDefault(); choose(+d.dataset.i); });
+    };
+    const choose = i => { ta.value = '/' + picks[i].name + ' '; menu.hidden = true; ta.focus(); };
+    ta.addEventListener('input', () => { sel = 0; showMenu(); });
+    ta.addEventListener('blur', () => setTimeout(() => menu.hidden = true, 150));
+    ta.addEventListener('keydown', e => {
+      if (!menu.hidden) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : picks.length - 1)) % picks.length; showMenu(); return; }
+        if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); choose(sel); return; }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menu.hidden = true; return; }
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    });
     $('openTerm').onclick = () => api('/api/focus', { method: 'POST', body: JSON.stringify({ pid: wd.pid }) }).then(() => toast('Opened in iTerm')).catch(e => toast(e.message, true));
     loadChat(); chatTimer = setInterval(loadChat, 2500);
     cv.focus();
@@ -1098,6 +1173,18 @@ function openWorker(id, greet, via) {
   bindSign(w);
 }
 
+// built-in Claude Code commands for the / menu (anything else you type is sent as-is)
+const BUILTIN_CMDS = [
+  ['compact', 'Summarise the conversation to free up context'], ['clear', 'Start a fresh conversation'], ['context', 'Show what’s using the context window'],
+  ['cost', 'Token usage for this session'], ['usage', 'Plan usage limits (menu in terminal)'], ['model', 'Switch model (menu in terminal)'],
+  ['review', 'Review a pull request'], ['init', 'Create a CLAUDE.md for this project'], ['memory', 'Edit memory files (opens in terminal)'],
+  ['resume', 'Resume another conversation (menu in terminal)'], ['rewind', 'Rewind the conversation (menu in terminal)'], ['status', 'Version, model and account (terminal)'],
+  ['config', 'Settings (menu in terminal)'], ['permissions', 'Allow and deny rules (menu in terminal)'], ['mcp', 'MCP servers (menu in terminal)'],
+  ['agents', 'Subagents (menu in terminal)'], ['hooks', 'Hooks (menu in terminal)'], ['plugin', 'Plugins (menu in terminal)'], ['add-dir', 'Add another working folder'],
+  ['export', 'Export the conversation'], ['todos', 'Show the to-do list'], ['doctor', 'Check the installation (terminal)'], ['help', 'All commands (terminal)'],
+].map(([name, desc]) => ({ name, desc }));
+const TERM_CMDS = new Set(['usage', 'model', 'resume', 'rewind', 'status', 'config', 'permissions', 'mcp', 'agents', 'hooks', 'plugin', 'memory', 'doctor', 'help', 'login', 'logout', 'theme']);
+const cmdCache = {};
 function signBtn(w) {
   const m = mood(w);
   if (m === 'done') return '<button id="signBtn" data-act="unsign">Reopen</button>';
@@ -1125,6 +1212,7 @@ async function loadChat() {
     if (m.role === 'tool') { tools.push(m.text); continue; }
     flush();
     if (m.role === 'user') html += `<div class="m you">${esc(short(m.text, 700))}</div>`;
+    else if (m.role === 'sys') html += `<div class="m sys"><pre>${esc(short(m.text, 3000))}</pre></div>`;
     else html += `<div class="m claude"><div class="who">${esc(w.person)}</div>${md(m.text)}</div>`;
   }
   flush();
@@ -1188,8 +1276,19 @@ function renderTop() {
     .map(m => `<span class="${n(m) && ['approval', 'question'].includes(m) ? 'hot' : ''}"><span class="dot" style="background:${MOOD_COLOR[m]}"></span><b>${n(m)}</b> ${MOOD_SHORT[m]}</span>`).join('');
   $('fresh').innerHTML = data.localError ? `<span class="stale">Can’t list sessions: ${esc(short(data.localError, 60))}</span>` : '';
 }
+function renderUsage(u) {
+  const box = $('usage'); if (!u || (!u.session && !u.week)) { box.classList.add('hidden'); return; }
+  const until = t => { if (!t) return ''; const s = (t - Date.now()) / 1000; if (s <= 0) return 'resetting';
+    if (s < 3600) return 'resets in ' + Math.ceil(s / 60) + 'm'; if (s < 86400) return `resets in ${Math.floor(s / 3600)}h ${Math.round(s % 3600 / 60)}m`;
+    return 'resets ' + new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); };
+  const row = (label, w) => { if (!w) return ''; const p = Math.round(w.pct), col = p >= 80 ? '#ff6b6b' : p >= 50 ? '#ffb54a' : '#6fd39a';
+    return `<span>${label}</span><span class="bar"><i style="width:${Math.min(100, p)}%;background:${col}"></i></span><span><b>${p}%</b> · ${until(w.resetsAt)}</span>`; };
+  box.innerHTML = row('Session', u.session) + row('Week', u.week);
+  box.title = 'Plan usage from Claude Code’s status line · updated ' + ago(u.at);
+  box.classList.remove('hidden');
+}
 async function poll() {
-  try { data = await api('/api/roster'); syncRoster(data); renderTop(); }
+  try { data = await api('/api/roster'); syncRoster(data); renderTop(); renderUsage(data.usage); }
   catch (e) { $('fresh').innerHTML = `<span class="stale">Can’t reach the office server: ${esc(e.message)}</span>`; }
 }
 

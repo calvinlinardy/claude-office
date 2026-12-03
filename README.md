@@ -47,7 +47,10 @@ Each active Claude Code session on your Mac gets a name tag and a desk anywhere 
 A worker who needs approval waits at your door, phones your desk, leaves a note or raises a hand, then takes a break if you're busy. Finished work lands on your desk as a report you can **sign off**.
 
 ### 💬 Talk without leaving the office
-Walk up and press **E** to read the conversation. Replies are typed straight into the session's iTerm2 tab.
+Walk up and press **E** to read the conversation. Replies are typed straight into the session's iTerm2 tab. Paste or drop images (⌘V) and use **/** commands with autocomplete, just like in the terminal.
+
+### 📊 Plan usage
+Your 5-hour session and weekly usage bars sit in the corner of the office (setup below).
 
 ### 🗂️ Your office manager
 Claude, your office manager, sits at her own desk in the corner of your office. She tells you when someone new needs you, and pressing **E** next to her gives you a briefing: who needs you, which reports are waiting, who's working, plus quick buttons to hire or open the status board.
@@ -94,6 +97,10 @@ Then open **<http://127.0.0.1:4777>**. Add `?demo` to the URL to see the office 
 | **Node.js 18+** | no npm packages needed |
 | **Claude Code** | expected at `~/.local/bin/claude`, or set `CLAUDE_BIN` |
 
+### Plan usage bars (optional)
+
+Claude Code passes your plan usage to your [status line](https://code.claude.com/docs/en/statusline) script (Pro and Max plans). Paste the two lines from [`tools/statusline-usage.sh`](tools/statusline-usage.sh) into your status line script, right after it reads its input (`input=$(cat)`). They save the numbers to `~/.claude/office-usage.json`, and the bars appear after the next Claude reply in any session. Needs `jq`.
+
 ### Controls
 
 | Key | Action |
@@ -116,7 +123,8 @@ flowchart LR
 
 - The server lists the Claude Code sessions running on this Mac with `claude agents --json`, and reads each session's title and conversation from its local transcript.
 - Background sessions and sessions with no real conversation yet are left out.
-- Replies are typed into the session's own iTerm2 tab, exactly as if you typed them.
+- Replies are typed into the session's own iTerm2 tab, exactly as if you typed them. Slash commands work the same way; ones that open a menu (like `/model`) switch you to the iTerm tab.
+- Pasted images are saved to a private temp folder and their file path is added to your message, which Claude Code reads as an image. They're deleted after a week.
 - **+ Hire** opens a new iTerm2 tab, `cd`s into the folder you chose and runs `claude` (with your first task, if you gave one).
 - Nothing leaves your machine, and the office itself uses no Claude tokens: it only reads what Claude Code already writes to disk. (Hired workers are normal Claude Code sessions.)
 

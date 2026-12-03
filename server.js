@@ -124,6 +124,12 @@ const stripNoise = (t) => String(t || '')
   .replace(/<command-name>([\s\S]*?)<\/command-name>/g, '$1')
   .trim();
 
+// output of a slash command (e.g. /cost, /context) as Claude Code saved it; null if this isn't one
+function cmdOutput(t) {
+  const m = String(t || '').match(/^\s*<local-command-(?:stdout|stderr)>([\s\S]*?)<\/local-command-(?:stdout|stderr)>\s*$/);
+  return m ? m[1].replace(/\x1b\[[0-9;]*m/g, '').trim() : null;
+}
+
 function toolSummary(b) {
   const i = b.input || {};
   const bit = i.description || i.command || i.file_path || i.pattern || i.query || i.url || i.prompt || '';
@@ -139,9 +145,15 @@ function transcript(file, limit = 80) {
     if (e.type === 'user' && e.message) {
       const c = e.message.content;
       if (typeof c === 'string') {
+        const o = cmdOutput(c); if (o != null) { if (o) out.push({ role: 'sys', text: o, ts }); continue; }
         const t = stripNoise(c); if (t) out.push({ role: 'user', text: t, ts });
       } else if (Array.isArray(c)) {
-        for (const b of c) if (b.type === 'text') { const t = stripNoise(b.text); if (t) out.push({ role: 'user', text: t, ts }); }
+        for (const b of c) {
+          if (b.type === 'image') out.push({ role: 'user', text: '🖼️ image', ts });
+          if (b.type !== 'text') continue;
+          const o = cmdOutput(b.text); if (o != null) { if (o) out.push({ role: 'sys', text: o, ts }); continue; }
+          const t = stripNoise(b.text); if (t) out.push({ role: 'user', text: t, ts });
+        }
       }
     } else if (e.type === 'assistant' && e.message && Array.isArray(e.message.content)) {
       for (const b of e.message.content) {
@@ -272,15 +284,44 @@ function resolveDir(d) {
 
 const findLocal = (pred) => local.list.find(pred);
 
+// ---------- plan usage (5-hour session + weekly), written by your status line script (see README) ----------
+const USAGE_FILE = path.join(CLAUDE_DIR, 'office-usage.json');
+function usage() {
+  try {
+    const d = JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8')), rl = d.rate_limits || {}, now = Date.now() / 1000;
+    const win = (w) => w && typeof w.used_percentage === 'number'
+      ? (w.resets_at && w.resets_at < now ? { pct: 0, resetsAt: null } : { pct: w.used_percentage, resetsAt: w.resets_at ? w.resets_at * 1000 : null }) : null;
+    return { session: win(rl.five_hour), week: win(rl.seven_day), at: (d.at || 0) * 1000 };
+  } catch { return null; }
+}
+
+// ---------- pasted images: saved to a temp folder, the path goes into your message ----------
+const IMG_DIR = path.join(os.tmpdir(), 'claude-office-images');
+try {                                                           // tidy up images older than a week
+  for (const f of fs.readdirSync(IMG_DIR)) { const p = path.join(IMG_DIR, f); if (Date.now() - fs.statSync(p).mtimeMs > 7 * 864e5) fs.unlinkSync(p); }
+} catch {}
+
+// ---------- slash commands for autocomplete: your own commands and skills ----------
+function slashCommands(cwd) {
+  const out = [];
+  const scan = (dir, scope) => {
+    try { for (const f of fs.readdirSync(path.join(dir, 'commands'))) if (f.endsWith('.md')) out.push({ name: f.slice(0, -3), desc: scope + ' command' }); } catch {}
+    try { for (const d of fs.readdirSync(path.join(dir, 'skills'))) if (fs.existsSync(path.join(dir, 'skills', d, 'SKILL.md'))) out.push({ name: d, desc: scope + ' skill' }); } catch {}
+  };
+  scan(CLAUDE_DIR, 'your');
+  if (cwd && cwd !== HOME) scan(path.join(cwd, '.claude'), 'project');
+  return out;
+}
+
 // ---------- HTTP ----------
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
-function readBody(req) {
+function readBody(req, max = 100_000) {
   return new Promise((resolve) => {
     let d = '';
-    req.on('data', (c) => { d += c; if (d.length > 100_000) req.destroy(); });
+    req.on('data', (c) => { d += c; if (d.length > max) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(d || '{}')); } catch { resolve({}); } });
   });
 }
@@ -307,7 +348,24 @@ const server = http.createServer(async (req, res) => {
   if (req.headers['x-office-token'] !== TOKEN) return send(res, 401, { error: 'bad token — reload the page' });
 
   try {
-    if (req.method === 'GET' && url.pathname === '/api/roster') return send(res, 200, roster());
+    if (req.method === 'GET' && url.pathname === '/api/roster') return send(res, 200, { ...roster(), usage: usage() });
+
+    if (req.method === 'POST' && url.pathname === '/api/image') {
+      const { data } = await readBody(req, 30_000_000);
+      const m = String(data || '').match(/^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return send(res, 400, { error: 'not an image' });
+      const buf = Buffer.from(m[2], 'base64');
+      if (buf.length > 20_000_000) return send(res, 400, { error: 'image too large (20 MB max)' });
+      fs.mkdirSync(IMG_DIR, { recursive: true, mode: 0o700 });
+      const file = path.join(IMG_DIR, crypto.randomBytes(8).toString('hex') + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]));
+      fs.writeFileSync(file, buf, { mode: 0o600 });
+      return send(res, 200, { path: file });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/commands') {
+      const a = findLocal((x) => x.sessionId === url.searchParams.get('sessionId'));
+      return send(res, 200, { commands: slashCommands(a && a.cwd) });
+    }
 
     if (req.method === 'GET' && url.pathname === '/api/transcript') {
       const sid = url.searchParams.get('sessionId') || '';
