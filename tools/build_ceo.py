@@ -38,7 +38,10 @@ ITEMS = [
     ('table_coffee', 152, 68, None), ('sofa_lounge_back', 136, 104, None), ('armchair_lounge', 192, 76, None),
     ('lamp_arc', 118, 88, None), ('plant_monstera', 196, 108, None),
     # bottom: aquarium wall + plants
-    ('aquarium', 128, 168, None), ('plant_palm', 4, 170, None), ('plant_planter', 44, 188, None),
+    ('aquarium', 128, 168, None), ('plant_palm', 4, 170, None),
+    # the office manager's desk in the bottom-left corner, facing into the room
+    ('chair_office_front', 56, 162, None), ('desk_walnut', 40, 188, 220),
+    ('laptop_back', 44, 184, 220.1), ('plant_desk', 74, 184, 220.2), ('mug_desk', 66, 190, 220.3),
     ('plant_snake', 104, 192, None), ('plant_snake', 180, 192, None), ('magazine_rack', 192, 186, None),
     ('coat_rack', 4, 120, None),
 ]
@@ -46,7 +49,7 @@ ITEMS = [i for i in ITEMS if i[0] != 'mouse_pad']
 ANIM = {'aquarium': 'aquarium_swim'}
 FLAT = [('rug_persian', 0, 88), ('rug_warm_round', 128, 62)]
 NO_SHADOW = {'window_wide', 'clock_office', 'plant_hanging', 'tv_wall', 'binders_row', 'photo_desk', 'monitor_back',
-             'nameplate', 'lamp_desk'}
+             'nameplate', 'lamp_desk', 'laptop_back', 'plant_desk', 'mug_desk'}
 
 # ---- ground
 g = Image.new('RGBA', (W, H))

@@ -309,9 +309,11 @@ async function buildWorld() {
   for (let i = items.length - 1; i >= 0; i--) if (!items[i].hasBox && CONNECTORS.some(c => overlap(items[i], c))) items.splice(i, 1);
   // anchors
   const ce = CONNECTORS[0], ba = CONNECTORS[2];
-  Object.assign(CEO, { spawn: W('ceo', 60, 160), deskDrop: W('ceo', 60, 133), deskPoint: W('ceo', 60, 130), board: W('ceo', 166, 60),
+  Object.assign(CEO, { spawn: W('ceo', 112, 150), deskDrop: W('ceo', 60, 133), deskPoint: W('ceo', 60, 130), board: W('ceo', 166, 60),
     fridge: W('ceo', 206, 66), aquarium: W('ceo', 152, 164),
     sofa: [{ x: 160, y: 115, dir: 'up', sort: 135.5 }, { x: 178, y: 115, dir: 'up', sort: 135.5 }],
+    mgrSeat: { ...W('ceo', 64, 186), dir: 'down', sort: R.ceo.oy + 194.5 },   // the office manager's chair (bottom-left)
+    mgrTalk: W('ceo', 64, 168),
     chair: { ...W('ceo', 60, 88), dir: 'down', sort: R.ceo.oy + 102.5 },   // your own chair behind the desk
     doorWait: [{ x: ce.x + ce.w + 8, y: ce.y + 8 }, { x: ce.x + ce.w + 14, y: ce.y - 6 }, { x: ce.x + ce.w + 14, y: ce.y + 22 }] });
   ENTRY.exec = { x: ce.x + ce.w + 10, y: ce.y + 8 };
@@ -459,6 +461,15 @@ function decide(w) {
     return;
   }
   // idle
+  const talking = (dialog && dialog.wid === w.id) || Date.now() - (w.lastTalk || 0) < LINGER;
+  if (w.justFinished && talking) {               // mid-conversation: no trip to your desk, the report just lands there
+    w.justFinished = false;
+    if (hasReport(w)) addPaper(w, mood(w));
+  }
+  // after finishing (or while you're talking) they stay at their desk for a while instead of heading straight for a break
+  if (!w.justFinished && mood(w) !== 'done' && w.seat && !w.seat.stand && (talking || Date.now() - replyAt(w) < LINGER)) {
+    w.plan = seatSteps(w, 'sit', { dur: 20e3, emote: mood(w) === 'question' ? 'question' : null }); return;
+  }
   if (w.justFinished) {
     w.justFinished = false;
     w.plan = [{ go: [CEO.deskDrop.x, CEO.deskDrop.y] }, { pose: { anim: 'pickup', dir: 'up', dur: 1500, done: () => { if (hasReport(w)) addPaper(w, mood(w)); } } }];
@@ -477,6 +488,7 @@ function decide(w) {
   w.plan = [{ go: [sp.x, sp.y] }, { pose: { anim: sp.anim, dir: sp.dir, seat: sp.seat ? sp : null, dur: sp.sleep ? 120e3 : between(20e3, 45e3), spot: sp } }];
 }
 
+const LINGER = 8 * 60e3;          // how long a worker stays at their desk after a reply or after you talk to them
 function addPaper(w, kind, at) {
   if (papers.some(p => p.wid === w.id && p.kind === kind)) return;
   papers.push({ wid: w.id, kind, at: at || Date.now() });
@@ -518,7 +530,7 @@ function interrupt(w) { endPose(w, false); w.plan = []; w.path = []; w.moving = 
 
 function nextStep(w, now) {
   let s = w.plan.shift();
-  if (!s) { (w.guest ? decideGuest : decide)(w); s = w.plan.shift(); if (!s) return; }
+  if (!s) { (w.mgr ? decideMgr : w.guest ? decideGuest : decide)(w); s = w.plan.shift(); if (!s) return; }
   if (s.go) { w.path = findPath(w.x, w.y, s.go[0], s.go[1]); w.moving = true; w.run = !!s.run; }
   else if (s.pose) {
     w.pose = { ...s.pose, until: now + (s.pose.dur ?? Infinity) };
@@ -531,7 +543,7 @@ function nextStep(w, now) {
 }
 
 function fastForward(w, now) {          // first load: put everyone in place instantly
-  (w.guest ? decideGuest : decide)(w);
+  (w.mgr ? decideMgr : w.guest ? decideGuest : decide)(w);
   while (w.plan.length && w.plan[0].go) { const g = w.plan.shift().go; w.x = g[0]; w.y = g[1]; }
   nextStep(w, now);
 }
@@ -585,6 +597,55 @@ function decideGuest(g) {
   sp.by = g.id; g.spot = sp;
   g.plan = [{ go: [sp.x, sp.y] }, { pose: { anim: sp.anim, dir: sp.dir, seat: sp.seat ? sp : null, dur: between(15e3, 40e3), spot: sp } }];
 }
+// ====================================================================== the office manager (Claude)
+// Sits at her desk in your office, keeps an eye on everyone and tells you who needs you. Never leaves the CEO office.
+const MGR_NAME = 'Claude', MGR_COLOR = '#d97757';
+const mgr = { id: 'mgr', mgr: true, x: 0, y: 0, dir: 'down', path: [], plan: [], pose: null, moving: false, alpha: 1, bubble: null, greetCd: 0, errand: false };
+const urgentOf = () => [...workers.values()].filter(w => !w.leaving && ['approval', 'question'].includes(mood(w)));
+function decideMgr(a) {
+  const busy = [...workers.values()].some(w => !w.leaving && w.data.status === 'working');
+  a.errand = !a.errand && !urgentOf().length && Math.random() < 0.3;
+  if (a.errand) {                                 // a quick stretch: fridge or fish, then back to the desk
+    const p = rand([{ ...CEO.fridge, dir: 'up' }, { ...CEO.aquarium, dir: 'down' }]);
+    a.plan = [{ go: [p.x, p.y] }, { pose: { anim: 'idle', dir: p.dir, dur: between(5e3, 9e3) } }]; return;
+  }
+  const S = CEO.mgrSeat;
+  a.plan = [{ go: [S.x, S.y] }, { pose: { anim: busy ? 'type' : 'sit', dir: 'down', seat: S, dur: between(60e3, 150e3) } }];
+}
+let mgrSeen = null, mgrQueue = [];
+function mgrNotice(now) {                         // she tells you when someone new needs you
+  const ids = new Set(urgentOf().map(w => w.id));
+  if (mgrSeen) for (const w of urgentOf()) if (!mgrSeen.has(w.id))
+    mgrQueue.push(mood(w) === 'approval' ? `Boss, ${w.person} needs your approval.` : `Boss, ${w.person} has a question for you.`);
+  mgrSeen = ids;
+  if (mgrQueue.length && !(mgr.bubble && now < mgr.bubble.until)) mgr.bubble = { text: mgrQueue.shift(), until: now + 4500 };
+}
+function mgrBrief() {
+  const ws = [...workers.values()].filter(w => !w.leaving), n = m => ws.filter(w => mood(w) === m);
+  const h = new Date().getHours(), hi = h < 12 ? 'Morning, boss!' : h < 18 ? 'Afternoon, boss!' : 'Evening, boss!';
+  const parts = [];
+  if (n('approval').length) parts.push(`${n('approval').map(w => w.person).join(' and ')} need${n('approval').length > 1 ? '' : 's'} your approval`);
+  if (n('question').length) parts.push(`${n('question').map(w => w.person).join(' and ')} ${n('question').length > 1 ? 'have questions' : 'has a question'}`);
+  if (n('report').length) parts.push(`${n('report').length} report${n('report').length > 1 ? 's are' : ' is'} waiting for your sign-off`);
+  if (!ws.length) return hi + ' Nobody’s in yet. Want me to hire someone?';
+  if (!parts.length) return `${hi} All quiet: ${n('working').length} working, nothing needs you right now.`;
+  return `${hi} ${parts.join(', ')}.`.replace(/, ([^,]*)\.$/, ' and $1.');
+}
+function openMgr() {
+  if (dialog) closeDialog();
+  dialog = { type: 'mgr' };
+  mgr.bubble = { text: 'Yes, boss?', until: performance.now() + 2000 };
+  const ws = [...workers.values()].filter(w => !w.leaving);
+  const sect = (title, list, extra) => `<div class="sec">${title} · ${list.length}</div>` + (list.length ? `<div class="list">${list.map(w => rowHtml(w, extra && extra(w))).join('')}</div>` : '<div class="empty">Nobody.</div>');
+  openShell({ w: mgr, name: MGR_NAME, sub: `Office manager · CEO Office`, greet: mgrBrief() },
+    sect('Needs you', ws.filter(w => ['approval', 'question'].includes(mood(w))), w => MOOD_LABEL[mood(w)]) +
+    sect('Reports to sign', ws.filter(w => mood(w) === 'report'), w => 'finished ' + ago(replyAt(w))) +
+    sect('Working', ws.filter(w => mood(w) === 'working')),
+    { after: '<div class="actions"><button class="primary" id="mgrHire">+ Hire a worker</button><button id="mgrBoard">Full status board</button></div>' });
+  bindRows();
+  $('mgrHire').onclick = openHire; $('mgrBoard').onclick = openBoard;
+}
+
 function stepGuests(dt, now) {
   const here = guests.filter(g => !g.leaving && !g.sendHome).length;
   if (here < guestCount && now > nextGuestAt) { spawnGuest(now, false); nextGuestAt = now + between(1500, 4000); }
@@ -694,6 +755,8 @@ function draw(t) {
     const seated = w.pose && w.pose.seat && !w.moving;
     list.push({ s: seated ? w.pose.seat.sort : w.y, f: () => { c.globalAlpha = Math.max(0, Math.min(1, w.alpha)); drawCharacter(c, w, w.x, w.y, workerAnim(w), w.dir, t + (hash(w.id) % 1000)); c.globalAlpha = 1; } });
   }
+  { const seated = mgr.pose && mgr.pose.seat && !mgr.moving;
+    list.push({ s: seated ? mgr.pose.seat.sort : mgr.y, f: () => drawCharacter(c, mgr, mgr.x, mgr.y, workerAnim(mgr), mgr.dir, t) }); }
   for (const g of guests) {
     const seated = g.pose && g.pose.seat && !g.moving;
     list.push({ s: seated ? g.pose.seat.sort : g.y, f: () => { c.globalAlpha = Math.max(0, Math.min(1, g.alpha)); drawCharacter(c, g, g.x, g.y, workerAnim(g), g.dir, t + (hash(g.id) % 1000)); c.globalAlpha = 1; } });
@@ -824,6 +887,9 @@ function drawText(t, near) {
     ctx.globalAlpha = 1;
     if (g.bubble && now < g.bubble.until) speech(g.x * px, (top - 7) * px, g.bubble.text);
   }
+  { const top = mgr.y - (mgr.pose && mgr.pose.seat && !mgr.moving ? 25 : 42);   // her chair sits low behind the desk
+    pill(mgr.x * px, top * px, MGR_NAME, { bg: 'rgba(217,119,87,.95)', fg: '#fff', bold: true });
+    if (mgr.bubble && now < mgr.bubble.until) speech(mgr.x * px, (top - 7) * px, mgr.bubble.text); }
   const ptop = player.y - (player.seat ? 34 : 42);
   pill(player.x * px, ptop * px, 'You', { bg: 'rgba(242,184,75,.95)', fg: '#231806', bold: true });
   if (player.bubble && now < player.bubble.until) speech(player.x * px, (ptop - 8) * px, player.bubble.text);
@@ -843,6 +909,8 @@ function interactables() {
   out.push({ kind: 'desk', x: atDesk ? player.x : CEO.deskPoint.x, y: atDesk ? player.y : CEO.deskPoint.y, py: atDesk ? player.y - 52 : undefined,
     label: ringing ? 'E  Answer phone' : papers.length ? `E  Read papers (${papers.length})` : 'E  Your desk' });
   if (!player.seat) out.push({ kind: 'chair', x: CEO.chair.x, y: CEO.chair.y, label: 'E  Sit at your desk' });
+  out.push({ kind: 'mgr', x: mgr.moving || !(mgr.pose && mgr.pose.seat) ? mgr.x : CEO.mgrTalk.x, y: mgr.moving || !(mgr.pose && mgr.pose.seat) ? mgr.y : CEO.mgrTalk.y,
+    py: mgr.y - (mgr.pose && mgr.pose.seat && !mgr.moving ? 44 : 58), label: `E  Talk to ${MGR_NAME}` });
   out.push({ kind: 'board', x: CEO.board.x, y: CEO.board.y, label: 'E  Status board on TV' });
   out.push({ kind: 'fridge', x: CEO.fridge.x, y: CEO.fridge.y, label: 'E  Grab a drink' });
   out.push({ kind: 'aquarium', x: CEO.aquarium.x, y: CEO.aquarium.y, py: CEO.aquarium.y - 4, label: 'E  Feed the fish' });
@@ -890,6 +958,9 @@ function stepPlayer(dt, now) {
     if (w.leaving || now < w.greetCd) continue;
     if (Math.hypot(w.x - player.x, w.y - player.y) < 30) { w.greetCd = now + 90e3; if (Math.random() < 0.6) w.bubble = { text: rand(PASSING), until: now + 2600 }; }
   }
+  if (now > mgr.greetCd && Math.hypot(mgr.x - player.x, mgr.y - player.y) < 34 && !(mgr.bubble && now < mgr.bubble.until)) {
+    mgr.greetCd = now + 120e3; mgr.bubble = { text: urgentOf().length ? `${urgentOf()[0].person} is waiting on you, boss.` : rand(['All under control, boss.', 'Hi boss!', 'Need anything, boss?']), until: now + 3000 };
+  }
   for (const g of guests) {
     if (g.leaving || now < g.greetCd) continue;
     if (Math.hypot(g.x - player.x, g.y - player.y) < 30) { g.greetCd = now + 120e3; if (Math.random() < 0.4) g.bubble = { text: rand(['Hi there!', 'Hello!', 'Oh, hi boss!']), until: now + 2400 }; }
@@ -903,6 +974,7 @@ function interact() {
   else if (it.kind === 'board') openBoard();
   else if (it.kind === 'fridge') { player.dir = 'up'; player.act = 'pickup'; player.actUntil = now + 1300; player.bubble = { text: rand(['Ice cold. Perfect.', 'Boss perks.', 'Sparkling water, nice.']), until: now + 2600 }; }
   else if (it.kind === 'aquarium') { player.dir = 'down'; player.act = 'pickup'; player.actUntil = now + 1300; player.bubble = { text: rand(['There you go, little guys.', 'Dinner time, fish!', 'Nemo looks happy.']), until: now + 2600 }; }
+  else if (it.kind === 'mgr') openMgr();
   else if (it.kind === 'guest') { const g = it.g; g.bubble = { text: rand(GUEST_LINES), until: now + 2800 };
     if (!(g.pose && g.pose.seat) && !g.moving) g.dir = Math.abs(player.x - g.x) > Math.abs(player.y - g.y) ? (player.x > g.x ? 'right' : 'left') : (player.y > g.y ? 'down' : 'up'); }
   else if (it.kind === 'chair') { player.seat = { ...CEO.chair, kind: 'chair' }; player.x = CEO.chair.x; player.y = CEO.chair.y; player.dir = 'down';
@@ -927,6 +999,7 @@ cv.addEventListener('click', ev => {
   const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * WW, y = (ev.clientY - r.top) / r.height * WH;
   let best = null, bd = 14;
   for (const w of workers.values()) { const d = Math.hypot(w.x - x, w.y - 14 - y); if (d < bd && !w.leaving) { bd = d; best = w; } }
+  if (!best && Math.hypot(mgr.x - x, mgr.y - 14 - y) < 14) { openMgr(); cv.focus(); return; }
   if (best) openWorker(best.id, false); else if (dialog) closeDialog();   // clicking the map closes the panel
   cv.focus();
 });
@@ -992,7 +1065,7 @@ function openWorker(id, greet, via) {
   dialog = { type: 'worker', wid: id }; chatSig = '';
   const now = performance.now(), wd = w.data;
   // the worker stops and says hi
-  w.paused = true;
+  w.paused = true; w.lastTalk = Date.now();
   if (!(w.pose && w.pose.seat)) w.dir = Math.abs(player.x - w.x) > Math.abs(player.y - w.y) ? (player.x > w.x ? 'right' : 'left') : (player.y > w.y ? 'down' : 'up');
   if (wd.status === 'blocked') w.ack = true;
   if (ringing === id) ringing = null;
@@ -1012,7 +1085,7 @@ function openWorker(id, greet, via) {
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; });
     const send = async () => {
       const text = ta.value.trim(); if (!text) return; $('send').disabled = true;
-      try { await api('/api/send', { method: 'POST', body: JSON.stringify({ pid: wd.pid, text }) }); ta.value = ''; ta.style.height = ''; toast('Sent to ' + w.person); w.bubble = { text: 'On it, boss!', until: performance.now() + 2500 }; setTimeout(loadChat, 1200); }
+      try { await api('/api/send', { method: 'POST', body: JSON.stringify({ pid: wd.pid, text }) }); ta.value = ''; ta.style.height = ''; w.lastTalk = Date.now(); toast('Sent to ' + w.person); w.bubble = { text: 'On it, boss!', until: performance.now() + 2500 }; setTimeout(loadChat, 1200); }
       catch (e) { toast(e.message, true); }
       $('send').disabled = false; ta.focus();
     };
@@ -1129,6 +1202,7 @@ function loop(now) {
     if (w.leaving && (w.gone || w.alpha <= 0)) { if (w.gone) { w.alpha -= dt * 2.5; if (w.alpha <= 0) { releaseSpot(w); workers.delete(w.id); } } }
   }
   stepGuests(dt, now);
+  stepWorker(mgr, dt, now); mgrNotice(now);
   draw(now);
   requestAnimationFrame(loop);
 }
@@ -1138,6 +1212,8 @@ function loop(now) {
   await buildWorld();
   for (const e of fs_emotes) emoteImgs[e] = await img(`/assets/emotes/emote_${e}.png`);
   player.sheet = await img('/assets/chars/ceo.png');
+  mgr.sheet = await img('/assets/chars/assistant.png'); mgr.act = await img('/assets/actions/assistant.png');
+  mgr.x = CEO.mgrSeat.x; mgr.y = CEO.mgrSeat.y; mgr.errand = true; fastForward(mgr, performance.now());   // starts at her desk
   $('loading').remove(); resize();
   await poll(); setInterval(poll, 3000);
   $('hireBtn').onclick = () => { openHire(); };

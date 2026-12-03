@@ -29,7 +29,7 @@ When you run several Claude Code sessions at once, it's easy to lose track of wh
 <td width="50%" valign="top">
 
 ### 🧑‍💼 Sessions become workers
-Each active Claude Code session on your Mac gets a name tag and a desk anywhere in the office: the Executive Suite or the Meeting Room. Working sessions type at their desk; idle ones grab coffee, play ping-pong or nap in the break room. Closed sessions walk out.
+Each active Claude Code session on your Mac gets a name tag and a desk anywhere in the office: the Executive Suite or the Meeting Room. Working sessions type at their desk. After finishing, or while you're talking to them, they stay at their desk for a while; later they grab coffee, play ping-pong or nap in the break room. Closed sessions walk out.
 
 ### 🚦 Urgency you can see
 | | Meaning |
@@ -48,6 +48,9 @@ A worker who needs approval waits at your door, phones your desk, leaves a note 
 
 ### 💬 Talk without leaving the office
 Walk up and press **E** to read the conversation. Replies are typed straight into the session's iTerm2 tab.
+
+### 🗂️ Your office manager
+Claude, your office manager, sits at her own desk in the corner of your office. She tells you when someone new needs you, and pressing **E** next to her gives you a briefing: who needs you, which reports are waiting, who's working, plus quick buttons to hire or open the status board.
 
 ### ➕ Hire from the office
 Press **+ Hire**, pick a project folder and (optionally) a first task. A new iTerm2 tab opens with Claude Code running, and the new worker walks in to find a desk.
